@@ -21,10 +21,10 @@ public sealed class InMemoryOfflineStoreTests
 
         for (byte i = 0; i < 5; i++)
         {
-            Assert.True(await store.TryEnqueueAsync("worker", Message(i)));
+            Assert.True(await store.TryEnqueueAsync("worker", Message(i), TestContext.Current.CancellationToken));
         }
 
-        IReadOnlyList<OfflineMessage> taken = await store.TakeAllAsync("worker");
+        IReadOnlyList<OfflineMessage> taken = await store.TakeAllAsync("worker", TestContext.Current.CancellationToken);
 
         Assert.Equal(5, taken.Count);
         for (byte i = 0; i < 5; i++)
@@ -37,10 +37,10 @@ public sealed class InMemoryOfflineStoreTests
     public async Task TakeAllAsync_RemovesWhatItReturns()
     {
         var store = new InMemoryOfflineStore();
-        Assert.True(await store.TryEnqueueAsync("worker", Message(1)));
+        Assert.True(await store.TryEnqueueAsync("worker", Message(1), TestContext.Current.CancellationToken));
 
-        Assert.Single(await store.TakeAllAsync("worker"));
-        Assert.Empty(await store.TakeAllAsync("worker"));
+        Assert.Single(await store.TakeAllAsync("worker", TestContext.Current.CancellationToken));
+        Assert.Empty(await store.TakeAllAsync("worker", TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public sealed class InMemoryOfflineStoreTests
     {
         var store = new InMemoryOfflineStore();
 
-        Assert.Empty(await store.TakeAllAsync("never-seen"));
+        Assert.Empty(await store.TakeAllAsync("never-seen", TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -56,13 +56,13 @@ public sealed class InMemoryOfflineStoreTests
     {
         var store = new InMemoryOfflineStore(maxMessagesPerClient: 3);
 
-        Assert.True(await store.TryEnqueueAsync("worker", Message(1)));
-        Assert.True(await store.TryEnqueueAsync("worker", Message(2)));
-        Assert.True(await store.TryEnqueueAsync("worker", Message(3)));
-        Assert.False(await store.TryEnqueueAsync("worker", Message(4)));
+        Assert.True(await store.TryEnqueueAsync("worker", Message(1), TestContext.Current.CancellationToken));
+        Assert.True(await store.TryEnqueueAsync("worker", Message(2), TestContext.Current.CancellationToken));
+        Assert.True(await store.TryEnqueueAsync("worker", Message(3), TestContext.Current.CancellationToken));
+        Assert.False(await store.TryEnqueueAsync("worker", Message(4), TestContext.Current.CancellationToken));
 
         // Refusing rather than evicting is the documented policy: what was already accepted survives.
-        IReadOnlyList<OfflineMessage> taken = await store.TakeAllAsync("worker");
+        IReadOnlyList<OfflineMessage> taken = await store.TakeAllAsync("worker", TestContext.Current.CancellationToken);
         Assert.Equal([1, 2, 3], taken.Select(m => m.Body.Span[0]));
     }
 
@@ -75,8 +75,8 @@ public sealed class InMemoryOfflineStoreTests
         var overflowing = new OfflineMessage(
             Guid.NewGuid(), ReadOnlyMemory<byte>.Empty, new byte[8], DateTimeOffset.UtcNow);
 
-        Assert.True(await store.TryEnqueueAsync("worker", large));
-        Assert.False(await store.TryEnqueueAsync("worker", overflowing));
+        Assert.True(await store.TryEnqueueAsync("worker", large, TestContext.Current.CancellationToken));
+        Assert.False(await store.TryEnqueueAsync("worker", overflowing, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -86,7 +86,7 @@ public sealed class InMemoryOfflineStoreTests
         var withHeaders = new OfflineMessage(
             Guid.NewGuid(), new byte[6], new byte[6], DateTimeOffset.UtcNow);
 
-        Assert.False(await store.TryEnqueueAsync("worker", withHeaders));
+        Assert.False(await store.TryEnqueueAsync("worker", withHeaders, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -94,9 +94,9 @@ public sealed class InMemoryOfflineStoreTests
     {
         var store = new InMemoryOfflineStore(maxMessagesPerClient: 1);
 
-        Assert.True(await store.TryEnqueueAsync("worker-a", Message(1)));
-        Assert.False(await store.TryEnqueueAsync("worker-a", Message(2)));
-        Assert.True(await store.TryEnqueueAsync("worker-b", Message(3)));
+        Assert.True(await store.TryEnqueueAsync("worker-a", Message(1), TestContext.Current.CancellationToken));
+        Assert.False(await store.TryEnqueueAsync("worker-a", Message(2), TestContext.Current.CancellationToken));
+        Assert.True(await store.TryEnqueueAsync("worker-b", Message(3), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -104,25 +104,25 @@ public sealed class InMemoryOfflineStoreTests
     {
         var store = new InMemoryOfflineStore(maxClients: 2);
 
-        Assert.True(await store.TryEnqueueAsync("worker-a", Message(1)));
-        Assert.True(await store.TryEnqueueAsync("worker-b", Message(2)));
-        Assert.False(await store.TryEnqueueAsync("worker-c", Message(3)));
+        Assert.True(await store.TryEnqueueAsync("worker-a", Message(1), TestContext.Current.CancellationToken));
+        Assert.True(await store.TryEnqueueAsync("worker-b", Message(2), TestContext.Current.CancellationToken));
+        Assert.False(await store.TryEnqueueAsync("worker-c", Message(3), TestContext.Current.CancellationToken));
 
         // The cap bounds how many names hold anything, not how much each of them may hold — a name
         // already in the store is unaffected by it.
-        Assert.True(await store.TryEnqueueAsync("worker-a", Message(4)));
+        Assert.True(await store.TryEnqueueAsync("worker-a", Message(4), TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task TakeAllAsync_DrainingAName_FreesItsSlotUnderTheNameCap()
     {
         var store = new InMemoryOfflineStore(maxClients: 1);
-        Assert.True(await store.TryEnqueueAsync("worker-a", Message(1)));
-        Assert.False(await store.TryEnqueueAsync("worker-b", Message(2)));
+        Assert.True(await store.TryEnqueueAsync("worker-a", Message(1), TestContext.Current.CancellationToken));
+        Assert.False(await store.TryEnqueueAsync("worker-b", Message(2), TestContext.Current.CancellationToken));
 
-        await store.TakeAllAsync("worker-a");
+        await store.TakeAllAsync("worker-a", TestContext.Current.CancellationToken);
 
-        Assert.True(await store.TryEnqueueAsync("worker-b", Message(3)));
+        Assert.True(await store.TryEnqueueAsync("worker-b", Message(3), TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -136,10 +136,10 @@ public sealed class InMemoryOfflineStoreTests
         var store = new InMemoryOfflineStore(timeToLive: TimeSpan.FromMinutes(5));
         DateTimeOffset stale = DateTimeOffset.UtcNow.AddMinutes(-6);
 
-        Assert.True(await store.TryEnqueueAsync("worker", Message(1, stale)));
-        Assert.True(await store.TryEnqueueAsync("worker", Message(2)));
+        Assert.True(await store.TryEnqueueAsync("worker", Message(1, stale), TestContext.Current.CancellationToken));
+        Assert.True(await store.TryEnqueueAsync("worker", Message(2), TestContext.Current.CancellationToken));
 
-        IReadOnlyList<OfflineMessage> taken = await store.TakeAllAsync("worker");
+        IReadOnlyList<OfflineMessage> taken = await store.TakeAllAsync("worker", TestContext.Current.CancellationToken);
 
         Assert.Equal([2], taken.Select(m => m.Body.Span[0]));
     }
@@ -154,11 +154,11 @@ public sealed class InMemoryOfflineStoreTests
         var store = new InMemoryOfflineStore(maxMessagesPerClient: 2, timeToLive: TimeSpan.FromMinutes(5));
         DateTimeOffset stale = DateTimeOffset.UtcNow.AddMinutes(-6);
 
-        Assert.True(await store.TryEnqueueAsync("worker", Message(1, stale)));
-        Assert.True(await store.TryEnqueueAsync("worker", Message(2, stale)));
-        Assert.True(await store.TryEnqueueAsync("worker", Message(3)));
+        Assert.True(await store.TryEnqueueAsync("worker", Message(1, stale), TestContext.Current.CancellationToken));
+        Assert.True(await store.TryEnqueueAsync("worker", Message(2, stale), TestContext.Current.CancellationToken));
+        Assert.True(await store.TryEnqueueAsync("worker", Message(3), TestContext.Current.CancellationToken));
 
-        Assert.Equal([3], (await store.TakeAllAsync("worker")).Select(m => m.Body.Span[0]));
+        Assert.Equal([3], (await store.TakeAllAsync("worker", TestContext.Current.CancellationToken)).Select(m => m.Body.Span[0]));
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public sealed class InMemoryOfflineStoreTests
             Assert.True(await store.TryEnqueueAsync("worker", Message((byte)i)));
         }));
 
-        Assert.Equal(100, (await store.TakeAllAsync("worker")).Count);
+        Assert.Equal(100, (await store.TakeAllAsync("worker", TestContext.Current.CancellationToken)).Count);
     }
 
     [Theory]
@@ -207,6 +207,6 @@ public sealed class InMemoryOfflineStoreTests
         var store = new InMemoryOfflineStore();
 
         await Assert.ThrowsAsync<ArgumentException>(
-            async () => await store.TryEnqueueAsync(string.Empty, Message(1)));
+            async () => await store.TryEnqueueAsync(string.Empty, Message(1), TestContext.Current.CancellationToken));
     }
 }

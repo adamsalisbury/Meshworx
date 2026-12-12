@@ -14,9 +14,9 @@ public sealed class PresenceClientTests
     {
         var fixture = new MeshClientFixture();
         fixture.SetupSuccessfulRegistrationWithNegotiatedVersion((byte)(Protocol.PresenceMinVersion - 1));
-        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient");
+        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient", cancellationToken: TestContext.Current.CancellationToken);
 
-        await Assert.ThrowsAsync<NotSupportedException>(() => fixture.Client.SubscribePresenceAsync());
+        await Assert.ThrowsAsync<NotSupportedException>(() => fixture.Client.SubscribePresenceAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -24,9 +24,9 @@ public sealed class PresenceClientTests
     {
         var fixture = new MeshClientFixture();
         fixture.SetupSuccessfulRegistrationWithNegotiatedVersion((byte)(Protocol.PresenceMinVersion - 1));
-        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient");
+        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient", cancellationToken: TestContext.Current.CancellationToken);
 
-        await Assert.ThrowsAsync<NotSupportedException>(() => fixture.Client.UnsubscribePresenceAsync());
+        await Assert.ThrowsAsync<NotSupportedException>(() => fixture.Client.UnsubscribePresenceAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -34,8 +34,8 @@ public sealed class PresenceClientTests
     {
         var fixture = new MeshClientFixture();
         fixture.SetupSuccessfulRegistrationWithNegotiatedVersion(Protocol.PresenceMinVersion);
-        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient");
+        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient", cancellationToken: TestContext.Current.CancellationToken);
 
-        await fixture.Client.SubscribePresenceAsync();
+        await fixture.Client.SubscribePresenceAsync(TestContext.Current.CancellationToken);
     }
 }

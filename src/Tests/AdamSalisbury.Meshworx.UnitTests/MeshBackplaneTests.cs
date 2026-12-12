@@ -64,8 +64,8 @@ public sealed class MeshBackplaneTests
         await using var sender = CreateClient();
         await using var recipient = CreateClient();
 
-        await sender.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portA), "Sender");
-        await recipient.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portB), "Recipient");
+        await sender.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portA, TestContext.Current.CancellationToken), "Sender", cancellationToken: TestContext.Current.CancellationToken);
+        await recipient.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portB, TestContext.Current.CancellationToken), "Recipient", cancellationToken: TestContext.Current.CancellationToken);
 
         Guid? recipientId = null;
         await WaitUntilAsync(() =>
@@ -78,14 +78,14 @@ public sealed class MeshBackplaneTests
         recipient.MessageReceived += (_, e) => receivedTcs.TrySetResult(e);
 
         byte[] payload = Encoding.UTF8.GetBytes("hello across the backplane");
-        await sender.SendAsync(recipientId!.Value, payload);
+        await sender.SendAsync(recipientId!.Value, payload, TestContext.Current.CancellationToken);
 
-        MessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout);
+        MessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(sender.Id, received.SenderId);
         Assert.Equal(payload, received.Data.ToArray());
 
-        await hubA.StopAsync();
-        await hubB.StopAsync();
+        await hubA.StopAsync(TestContext.Current.CancellationToken);
+        await hubB.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -101,27 +101,27 @@ public sealed class MeshBackplaneTests
         await using var sender = CreateClient();
         await using var member = CreateClient();
 
-        await sender.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portA), "Sender");
-        await member.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portB), "Member");
+        await sender.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portA, TestContext.Current.CancellationToken), "Sender", cancellationToken: TestContext.Current.CancellationToken);
+        await member.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portB, TestContext.Current.CancellationToken), "Member", cancellationToken: TestContext.Current.CancellationToken);
 
-        await sender.JoinGroupAsync("scaled-team");
-        await member.JoinGroupAsync("scaled-team");
-        await sender.GetClientIdByNameAsync("Sender");
-        await member.GetClientIdByNameAsync("Member");
+        await sender.JoinGroupAsync("scaled-team", TestContext.Current.CancellationToken);
+        await member.JoinGroupAsync("scaled-team", TestContext.Current.CancellationToken);
+        await sender.GetClientIdByNameAsync("Sender", TestContext.Current.CancellationToken);
+        await member.GetClientIdByNameAsync("Member", TestContext.Current.CancellationToken);
 
         var receivedTcs = new TaskCompletionSource<GroupMessageReceivedEventArgs>();
         member.GroupMessageReceived += (_, e) => receivedTcs.TrySetResult(e);
 
         byte[] payload = Encoding.UTF8.GetBytes("team update, scaled out");
-        await sender.SendToGroupAsync("scaled-team", payload);
+        await sender.SendToGroupAsync("scaled-team", payload, TestContext.Current.CancellationToken);
 
-        GroupMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout);
+        GroupMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(sender.Id, received.SenderId);
         Assert.Equal("scaled-team", received.GroupName);
         Assert.Equal(payload, received.Data.ToArray());
 
-        await hubA.StopAsync();
-        await hubB.StopAsync();
+        await hubA.StopAsync(TestContext.Current.CancellationToken);
+        await hubB.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -137,25 +137,25 @@ public sealed class MeshBackplaneTests
         await using var publisher = CreateClient();
         await using var subscriber = CreateClient();
 
-        await publisher.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portA), "Publisher");
-        await subscriber.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portB), "Subscriber");
+        await publisher.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portA, TestContext.Current.CancellationToken), "Publisher", cancellationToken: TestContext.Current.CancellationToken);
+        await subscriber.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portB, TestContext.Current.CancellationToken), "Subscriber", cancellationToken: TestContext.Current.CancellationToken);
 
-        await subscriber.SubscribeAsync("orders.#");
-        await subscriber.GetClientIdByNameAsync("Subscriber");
+        await subscriber.SubscribeAsync("orders.#", TestContext.Current.CancellationToken);
+        await subscriber.GetClientIdByNameAsync("Subscriber", TestContext.Current.CancellationToken);
 
         var receivedTcs = new TaskCompletionSource<TopicMessageReceivedEventArgs>();
         subscriber.TopicMessageReceived += (_, e) => receivedTcs.TrySetResult(e);
 
         byte[] payload = Encoding.UTF8.GetBytes("order 42, scaled out");
-        await publisher.PublishAsync("orders.eu.created", payload);
+        await publisher.PublishAsync("orders.eu.created", payload, TestContext.Current.CancellationToken);
 
-        TopicMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout);
+        TopicMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(publisher.Id, received.SenderId);
         Assert.Equal("orders.eu.created", received.Topic);
         Assert.Equal(payload, received.Data.ToArray());
 
-        await hubA.StopAsync();
-        await hubB.StopAsync();
+        await hubA.StopAsync(TestContext.Current.CancellationToken);
+        await hubB.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -170,10 +170,10 @@ public sealed class MeshBackplaneTests
         await using var disposeB = hubB;
 
         await using var seeker = CreateClient();
-        await seeker.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portA), "Seeker");
+        await seeker.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portA, TestContext.Current.CancellationToken), "Seeker", cancellationToken: TestContext.Current.CancellationToken);
 
         var recipient = CreateClient();
-        await recipient.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portB), "Recipient");
+        await recipient.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portB, TestContext.Current.CancellationToken), "Recipient", cancellationToken: TestContext.Current.CancellationToken);
 
         Guid? beforeDisconnect = null;
         await WaitUntilAsync(() =>
@@ -183,7 +183,7 @@ public sealed class MeshBackplaneTests
         });
         Assert.NotNull(beforeDisconnect);
 
-        await recipient.DisconnectAsync();
+        await recipient.DisconnectAsync(TestContext.Current.CancellationToken);
 
         Guid? afterDisconnect = null;
         await WaitUntilAsync(() =>
@@ -193,8 +193,8 @@ public sealed class MeshBackplaneTests
         });
         Assert.Null(afterDisconnect);
 
-        await hubA.StopAsync();
-        await hubB.StopAsync();
+        await hubA.StopAsync(TestContext.Current.CancellationToken);
+        await hubB.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -206,24 +206,24 @@ public sealed class MeshBackplaneTests
     {
         var listener = new TcpTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
         await using var hub = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listener); // no backplane
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         await using var alice = CreateClient();
         await using var bob = CreateClient();
-        await bob.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", port), "Bob");
-        await alice.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", port), "Alice");
+        await bob.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", port, TestContext.Current.CancellationToken), "Bob", cancellationToken: TestContext.Current.CancellationToken);
+        await alice.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", port, TestContext.Current.CancellationToken), "Alice", cancellationToken: TestContext.Current.CancellationToken);
 
         var receivedTcs = new TaskCompletionSource<MessageReceivedEventArgs>();
         bob.MessageReceived += (_, e) => receivedTcs.TrySetResult(e);
 
-        Guid? bobId = await alice.GetClientIdByNameAsync("Bob");
+        Guid? bobId = await alice.GetClientIdByNameAsync("Bob", TestContext.Current.CancellationToken);
         byte[] payload = Encoding.UTF8.GetBytes("still works");
-        await alice.SendAsync(bobId!.Value, payload);
+        await alice.SendAsync(bobId!.Value, payload, TestContext.Current.CancellationToken);
 
-        MessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout);
+        MessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(payload, received.Data.ToArray());
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 }

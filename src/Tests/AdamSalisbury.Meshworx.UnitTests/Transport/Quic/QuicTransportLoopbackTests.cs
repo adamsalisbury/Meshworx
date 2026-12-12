@@ -44,18 +44,15 @@ public sealed class QuicTransportLoopbackTests
         (QuicTransportListener listener, X509Certificate2 certificate) = CreateListener();
         using (certificate)
         {
-            await listener.StartAsync().ConfigureAwait(false);
+            await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
             int port = GetPort(listener);
 
             try
             {
-                await using QuicTransport clientTransport = await QuicTransport.ConnectAsync(
-                    "127.0.0.1",
-                    port,
-                    new SslClientAuthenticationOptions
-                    {
-                        RemoteCertificateValidationCallback = TestCertificates.PinnedTo(certificate),
-                    }).ConfigureAwait(false);
+                await using QuicTransport clientTransport = await QuicTransport.ConnectAsync("127.0.0.1", port, new SslClientAuthenticationOptions
+                {
+                    RemoteCertificateValidationCallback = TestCertificates.PinnedTo(certificate),
+                }, TestContext.Current.CancellationToken).ConfigureAwait(false);
 
                 // A QUIC stream does not exist to the peer until data (or a FIN) actually arrives on
                 // it — opening it is a purely local operation — so the server's AcceptInboundStreamAsync
@@ -63,14 +60,14 @@ public sealed class QuicTransportLoopbackTests
                 // accepting rather than after, matching how MeshClient.ConnectAsync always sends the
                 // registration frame immediately once it has a transport.
                 var fromClient = new byte[] { 10, 20, 30 };
-                await clientTransport.SendAsync(fromClient).ConfigureAwait(false);
+                await clientTransport.SendAsync(fromClient, TestContext.Current.CancellationToken).ConfigureAwait(false);
 
-                await using var serverTransport = await listener.AcceptAsync().ConfigureAwait(false);
-                Assert.Equal(fromClient, await serverTransport.ReceiveAsync().ConfigureAwait(false));
+                await using var serverTransport = await listener.AcceptAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
+                Assert.Equal(fromClient, await serverTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false));
 
                 var fromServer = new byte[] { 40, 50, 60 };
-                await serverTransport.SendAsync(fromServer).ConfigureAwait(false);
-                Assert.Equal(fromServer, await clientTransport.ReceiveAsync().ConfigureAwait(false));
+                await serverTransport.SendAsync(fromServer, TestContext.Current.CancellationToken).ConfigureAwait(false);
+                Assert.Equal(fromServer, await clientTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false));
             }
             finally
             {
@@ -94,24 +91,21 @@ public sealed class QuicTransportLoopbackTests
         (QuicTransportListener listener, X509Certificate2 certificate) = CreateListener();
         using (certificate)
         {
-            await listener.StartAsync().ConfigureAwait(false);
+            await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
             int port = GetPort(listener);
 
             try
             {
-                await using QuicTransport clientTransport = await QuicTransport.ConnectAsync(
-                    "127.0.0.1",
-                    port,
-                    new SslClientAuthenticationOptions
-                    {
-                        RemoteCertificateValidationCallback = TestCertificates.PinnedTo(certificate),
-                    }).ConfigureAwait(false);
+                await using QuicTransport clientTransport = await QuicTransport.ConnectAsync("127.0.0.1", port, new SslClientAuthenticationOptions
+                {
+                    RemoteCertificateValidationCallback = TestCertificates.PinnedTo(certificate),
+                }, TestContext.Current.CancellationToken).ConfigureAwait(false);
 
                 // See ConnectAndAccept_SendBothWays_PayloadsRoundTrip for why the send must happen
                 // before the accept: a QUIC stream is not visible to the peer until data arrives on it.
-                await clientTransport.SendAsync(new byte[] { 1 }).ConfigureAwait(false);
+                await clientTransport.SendAsync(new byte[] { 1 }, TestContext.Current.CancellationToken).ConfigureAwait(false);
 
-                await using var serverTransport = await listener.AcceptAsync().ConfigureAwait(false);
+                await using var serverTransport = await listener.AcceptAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
                 var remoteEndPointTransport = Assert.IsAssignableFrom<IRemoteEndPointTransport>(serverTransport);
                 var remoteEndPoint = Assert.IsType<IPEndPoint>(remoteEndPointTransport.RemoteEndPoint);
@@ -139,7 +133,7 @@ public sealed class QuicTransportLoopbackTests
         (QuicTransportListener listener, X509Certificate2 certificate) = CreateListener();
         using (certificate)
         {
-            await listener.StartAsync().ConfigureAwait(false);
+            await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
             int port = GetPort(listener);
 
             try
@@ -147,16 +141,13 @@ public sealed class QuicTransportLoopbackTests
                 // The oversized-payload check happens entirely client-side, before anything reaches
                 // the wire, so this does not need — and deliberately does not wait for — a server-side
                 // accept.
-                await using QuicTransport clientTransport = await QuicTransport.ConnectAsync(
-                    "127.0.0.1",
-                    port,
-                    new SslClientAuthenticationOptions
-                    {
-                        RemoteCertificateValidationCallback = TestCertificates.PinnedTo(certificate),
-                    }).ConfigureAwait(false);
+                await using QuicTransport clientTransport = await QuicTransport.ConnectAsync("127.0.0.1", port, new SslClientAuthenticationOptions
+                {
+                    RemoteCertificateValidationCallback = TestCertificates.PinnedTo(certificate),
+                }, TestContext.Current.CancellationToken).ConfigureAwait(false);
 
                 var oversized = new byte[(1024 * 1024) + 1];
-                await Assert.ThrowsAsync<ArgumentException>(() => clientTransport.SendAsync(oversized));
+                await Assert.ThrowsAsync<ArgumentException>(() => clientTransport.SendAsync(oversized, TestContext.Current.CancellationToken));
             }
             finally
             {
@@ -181,18 +172,15 @@ public sealed class QuicTransportLoopbackTests
         (QuicTransportListener listener, X509Certificate2 certificate) = CreateListener();
         using (certificate)
         {
-            await listener.StartAsync().ConfigureAwait(false);
+            await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
             int port = GetPort(listener);
 
             try
             {
-                await using QuicTransport clientTransport = await QuicTransport.ConnectAsync(
-                    "127.0.0.1",
-                    port,
-                    new SslClientAuthenticationOptions
-                    {
-                        RemoteCertificateValidationCallback = TestCertificates.PinnedTo(certificate),
-                    }).ConfigureAwait(false);
+                await using QuicTransport clientTransport = await QuicTransport.ConnectAsync("127.0.0.1", port, new SslClientAuthenticationOptions
+                {
+                    RemoteCertificateValidationCallback = TestCertificates.PinnedTo(certificate),
+                }, TestContext.Current.CancellationToken).ConfigureAwait(false);
 
                 var batchTransport = Assert.IsAssignableFrom<IBatchSendTransport>(clientTransport);
 
@@ -200,13 +188,13 @@ public sealed class QuicTransportLoopbackTests
                 // on it, so the server's AcceptAsync could not otherwise complete.
                 byte[][] payloads = [[1, 2], [3], [4, 5, 6]];
                 ReadOnlyMemory<byte>[] batch = [payloads[0], payloads[1], payloads[2]];
-                await batchTransport.SendAsync(batch);
+                await batchTransport.SendAsync(batch, TestContext.Current.CancellationToken);
 
-                await using var serverTransport = await listener.AcceptAsync().ConfigureAwait(false);
+                await using var serverTransport = await listener.AcceptAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
                 foreach (byte[] expected in payloads)
                 {
-                    Assert.Equal(expected, await serverTransport.ReceiveAsync().ConfigureAwait(false));
+                    Assert.Equal(expected, await serverTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false));
                 }
             }
             finally
@@ -230,30 +218,27 @@ public sealed class QuicTransportLoopbackTests
         (QuicTransportListener listener, X509Certificate2 certificate) = CreateListener();
         using (certificate)
         {
-            await listener.StartAsync().ConfigureAwait(false);
+            await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
             int port = GetPort(listener);
 
             try
             {
-                QuicTransport clientTransport = await QuicTransport.ConnectAsync(
-                    "127.0.0.1",
-                    port,
-                    new SslClientAuthenticationOptions
-                    {
-                        RemoteCertificateValidationCallback = TestCertificates.PinnedTo(certificate),
-                    }).ConfigureAwait(false);
+                QuicTransport clientTransport = await QuicTransport.ConnectAsync("127.0.0.1", port, new SslClientAuthenticationOptions
+                {
+                    RemoteCertificateValidationCallback = TestCertificates.PinnedTo(certificate),
+                }, TestContext.Current.CancellationToken).ConfigureAwait(false);
 
                 // A throwaway message opens the stream from the peer's perspective — a QUIC stream is
                 // not visible to the peer until data arrives on it — so the accept below can complete,
                 // and gives the server transport something to read before the client disposes.
-                await clientTransport.SendAsync(new byte[] { 1 }).ConfigureAwait(false);
+                await clientTransport.SendAsync(new byte[] { 1 }, TestContext.Current.CancellationToken).ConfigureAwait(false);
 
-                await using var serverTransport = await listener.AcceptAsync().ConfigureAwait(false);
-                Assert.Equal(new byte[] { 1 }, await serverTransport.ReceiveAsync().ConfigureAwait(false));
+                await using var serverTransport = await listener.AcceptAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
+                Assert.Equal(new byte[] { 1 }, await serverTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false));
 
                 await clientTransport.DisposeAsync().ConfigureAwait(false);
 
-                byte[]? received = await serverTransport.ReceiveAsync().ConfigureAwait(false);
+                byte[]? received = await serverTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
                 Assert.Null(received);
             }
             finally
@@ -295,7 +280,7 @@ public sealed class QuicTransportLoopbackTests
                 streamOpenTimeout: TimeSpan.FromMilliseconds(500),
                 maxConcurrentNegotiations: 1);
 
-            await listener.StartAsync().ConfigureAwait(false);
+            await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
             int port = GetPort(listener);
 
             // Windows/Linux/macOS-only APIs from here on: guarded at run time by the IsQuicSupported
@@ -318,13 +303,13 @@ public sealed class QuicTransportLoopbackTests
                 // Completes the handshake and consumes the listener's one and only negotiation slot,
                 // but never opens a stream.
                 await using QuicConnection silentConnection =
-                    await QuicConnection.ConnectAsync(silentOptions).ConfigureAwait(false);
+                    await QuicConnection.ConnectAsync(silentOptions, TestContext.Current.CancellationToken).ConfigureAwait(false);
 #pragma warning restore CA1416
 
                 // Comfortably past streamOpenTimeout, so the slot is certainly free again by the time
                 // the genuine client below connects — the point being to prove reclamation, not to race
                 // it.
-                await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken).ConfigureAwait(false);
 
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 

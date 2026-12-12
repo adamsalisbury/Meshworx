@@ -29,34 +29,34 @@ public sealed class RetainedMessageTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         await using var sender = CreateClient();
-        await sender.ConnectAsync(listener.Connect(), "Sender");
-        await sender.JoinGroupAsync("team");
+        await sender.ConnectAsync(listener.Connect(), "Sender", cancellationToken: TestContext.Current.CancellationToken);
+        await sender.JoinGroupAsync("team", TestContext.Current.CancellationToken);
 
         byte[] payload = Encoding.UTF8.GetBytes("last known status");
-        await sender.SendToGroupAsync("team", payload, retain: true);
+        await sender.SendToGroupAsync("team", payload, retain: true, cancellationToken: TestContext.Current.CancellationToken);
 
         // Barrier: the hub processes the sender's own frames in order, so a lookup round trip on the
         // same connection proves the retained send has already been applied before the joiner connects.
-        await sender.GetClientIdByNameAsync("Sender");
+        await sender.GetClientIdByNameAsync("Sender", TestContext.Current.CancellationToken);
 
         await using var joiner = CreateClient();
-        await joiner.ConnectAsync(listener.Connect(), "Joiner");
+        await joiner.ConnectAsync(listener.Connect(), "Joiner", cancellationToken: TestContext.Current.CancellationToken);
 
         var receivedTcs = new TaskCompletionSource<GroupMessageReceivedEventArgs>();
         joiner.GroupMessageReceived += (_, e) => receivedTcs.TrySetResult(e);
 
-        await joiner.JoinGroupAsync("team");
+        await joiner.JoinGroupAsync("team", TestContext.Current.CancellationToken);
 
-        GroupMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout);
+        GroupMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(sender.Id, received.SenderId);
         Assert.Equal("team", received.GroupName);
         Assert.Equal(payload, received.Data.ToArray());
         Assert.Equal("1", received.Headers[RetainHeaderKeys.Retain]);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -68,30 +68,31 @@ public sealed class RetainedMessageTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         await using var sender = CreateClient();
-        await sender.ConnectAsync(listener.Connect(), "Sender");
-        await sender.JoinGroupAsync("team");
+        await sender.ConnectAsync(listener.Connect(), "Sender", cancellationToken: TestContext.Current.CancellationToken);
+        await sender.JoinGroupAsync("team", TestContext.Current.CancellationToken);
 
-        await sender.SendToGroupAsync("team", Encoding.UTF8.GetBytes("status"), retain: true);
-        await sender.SendToGroupAsync("team", ReadOnlyMemory<byte>.Empty, retain: true);
-        await sender.GetClientIdByNameAsync("Sender"); // barrier
+        await sender.SendToGroupAsync("team", Encoding.UTF8.GetBytes("status"), retain: true, cancellationToken: TestContext.Current.CancellationToken);
+        await sender.SendToGroupAsync("team", ReadOnlyMemory<byte>.Empty, retain: true, cancellationToken: TestContext.Current.CancellationToken);
+        await sender.GetClientIdByNameAsync("Sender", TestContext.Current.CancellationToken); // barrier
 
         await using var joiner = CreateClient();
-        await joiner.ConnectAsync(listener.Connect(), "Joiner");
+        await joiner.ConnectAsync(listener.Connect(), "Joiner", cancellationToken: TestContext.Current.CancellationToken);
 
         var receivedTcs = new TaskCompletionSource<GroupMessageReceivedEventArgs>();
         joiner.GroupMessageReceived += (_, e) => receivedTcs.TrySetResult(e);
 
-        await joiner.JoinGroupAsync("team");
+        await joiner.JoinGroupAsync("team", TestContext.Current.CancellationToken);
+        await joiner.GetClientIdByNameAsync("Sender", TestContext.Current.CancellationToken); // barrier: join applied
 
         // Prove the group is still healthy and nothing was replayed: a fresh live send still arrives.
-        await sender.SendToGroupAsync("team", Encoding.UTF8.GetBytes("live"), retain: false);
-        GroupMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout);
+        await sender.SendToGroupAsync("team", Encoding.UTF8.GetBytes("live"), retain: false, cancellationToken: TestContext.Current.CancellationToken);
+        GroupMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal("live", Encoding.UTF8.GetString(received.Data.Span));
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -103,28 +104,28 @@ public sealed class RetainedMessageTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         await using var sender = CreateClient();
-        await sender.ConnectAsync(listener.Connect(), "Sender");
-        await sender.JoinGroupAsync("team");
+        await sender.ConnectAsync(listener.Connect(), "Sender", cancellationToken: TestContext.Current.CancellationToken);
+        await sender.JoinGroupAsync("team", TestContext.Current.CancellationToken);
 
-        await sender.SendToGroupAsync("team", Encoding.UTF8.GetBytes("first"), retain: true);
-        await sender.SendToGroupAsync("team", Encoding.UTF8.GetBytes("second"), retain: true);
-        await sender.GetClientIdByNameAsync("Sender"); // barrier
+        await sender.SendToGroupAsync("team", Encoding.UTF8.GetBytes("first"), retain: true, cancellationToken: TestContext.Current.CancellationToken);
+        await sender.SendToGroupAsync("team", Encoding.UTF8.GetBytes("second"), retain: true, cancellationToken: TestContext.Current.CancellationToken);
+        await sender.GetClientIdByNameAsync("Sender", TestContext.Current.CancellationToken); // barrier
 
         await using var joiner = CreateClient();
-        await joiner.ConnectAsync(listener.Connect(), "Joiner");
+        await joiner.ConnectAsync(listener.Connect(), "Joiner", cancellationToken: TestContext.Current.CancellationToken);
 
         var receivedTcs = new TaskCompletionSource<GroupMessageReceivedEventArgs>();
         joiner.GroupMessageReceived += (_, e) => receivedTcs.TrySetResult(e);
 
-        await joiner.JoinGroupAsync("team");
+        await joiner.JoinGroupAsync("team", TestContext.Current.CancellationToken);
 
-        GroupMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout);
+        GroupMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal("second", Encoding.UTF8.GetString(received.Data.Span));
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -136,30 +137,30 @@ public sealed class RetainedMessageTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         await using var publisher = CreateClient();
-        await publisher.ConnectAsync(listener.Connect(), "Publisher");
+        await publisher.ConnectAsync(listener.Connect(), "Publisher", cancellationToken: TestContext.Current.CancellationToken);
 
         byte[] payload = Encoding.UTF8.GetBytes("order 42");
-        await publisher.PublishAsync("orders.eu.created", payload, retain: true);
-        await publisher.GetClientIdByNameAsync("Publisher"); // barrier
+        await publisher.PublishAsync("orders.eu.created", payload, retain: true, cancellationToken: TestContext.Current.CancellationToken);
+        await publisher.GetClientIdByNameAsync("Publisher", TestContext.Current.CancellationToken); // barrier
 
         await using var subscriber = CreateClient();
-        await subscriber.ConnectAsync(listener.Connect(), "Subscriber");
+        await subscriber.ConnectAsync(listener.Connect(), "Subscriber", cancellationToken: TestContext.Current.CancellationToken);
 
         var receivedTcs = new TaskCompletionSource<TopicMessageReceivedEventArgs>();
         subscriber.TopicMessageReceived += (_, e) => receivedTcs.TrySetResult(e);
 
-        await subscriber.SubscribeAsync("orders.+.created");
+        await subscriber.SubscribeAsync("orders.+.created", TestContext.Current.CancellationToken);
 
-        TopicMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout);
+        TopicMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(publisher.Id, received.SenderId);
         Assert.Equal("orders.eu.created", received.Topic);
         Assert.Equal(payload, received.Data.ToArray());
         Assert.Equal("1", received.Headers[RetainHeaderKeys.Retain]);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -171,17 +172,17 @@ public sealed class RetainedMessageTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         await using var publisher = CreateClient();
-        await publisher.ConnectAsync(listener.Connect(), "Publisher");
+        await publisher.ConnectAsync(listener.Connect(), "Publisher", cancellationToken: TestContext.Current.CancellationToken);
 
-        await publisher.PublishAsync("orders.eu.created", Encoding.UTF8.GetBytes("eu"), retain: true);
-        await publisher.PublishAsync("orders.us.created", Encoding.UTF8.GetBytes("us"), retain: true);
-        await publisher.GetClientIdByNameAsync("Publisher"); // barrier
+        await publisher.PublishAsync("orders.eu.created", Encoding.UTF8.GetBytes("eu"), retain: true, cancellationToken: TestContext.Current.CancellationToken);
+        await publisher.PublishAsync("orders.us.created", Encoding.UTF8.GetBytes("us"), retain: true, cancellationToken: TestContext.Current.CancellationToken);
+        await publisher.GetClientIdByNameAsync("Publisher", TestContext.Current.CancellationToken); // barrier
 
         await using var subscriber = CreateClient();
-        await subscriber.ConnectAsync(listener.Connect(), "Subscriber");
+        await subscriber.ConnectAsync(listener.Connect(), "Subscriber", cancellationToken: TestContext.Current.CancellationToken);
 
         var received = new List<string>();
         var bothReceivedTcs = new TaskCompletionSource();
@@ -197,13 +198,13 @@ public sealed class RetainedMessageTests
             }
         };
 
-        await subscriber.SubscribeAsync("orders.#");
+        await subscriber.SubscribeAsync("orders.#", TestContext.Current.CancellationToken);
 
-        await bothReceivedTcs.Task.WaitAsync(WaitTimeout);
+        await bothReceivedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Contains("eu", received);
         Assert.Contains("us", received);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -215,29 +216,30 @@ public sealed class RetainedMessageTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         await using var publisher = CreateClient();
-        await publisher.ConnectAsync(listener.Connect(), "Publisher");
+        await publisher.ConnectAsync(listener.Connect(), "Publisher", cancellationToken: TestContext.Current.CancellationToken);
 
-        await publisher.PublishAsync("orders.eu.created", Encoding.UTF8.GetBytes("eu"), retain: true);
-        await publisher.PublishAsync("orders.eu.created", ReadOnlyMemory<byte>.Empty, retain: true);
-        await publisher.GetClientIdByNameAsync("Publisher"); // barrier
+        await publisher.PublishAsync("orders.eu.created", Encoding.UTF8.GetBytes("eu"), retain: true, cancellationToken: TestContext.Current.CancellationToken);
+        await publisher.PublishAsync("orders.eu.created", ReadOnlyMemory<byte>.Empty, retain: true, cancellationToken: TestContext.Current.CancellationToken);
+        await publisher.GetClientIdByNameAsync("Publisher", TestContext.Current.CancellationToken); // barrier
 
         await using var subscriber = CreateClient();
-        await subscriber.ConnectAsync(listener.Connect(), "Subscriber");
+        await subscriber.ConnectAsync(listener.Connect(), "Subscriber", cancellationToken: TestContext.Current.CancellationToken);
 
         var receivedTcs = new TaskCompletionSource<TopicMessageReceivedEventArgs>();
         subscriber.TopicMessageReceived += (_, e) => receivedTcs.TrySetResult(e);
 
-        await subscriber.SubscribeAsync("orders.eu.created");
+        await subscriber.SubscribeAsync("orders.eu.created", TestContext.Current.CancellationToken);
+        await subscriber.GetClientIdByNameAsync("Publisher", TestContext.Current.CancellationToken); // barrier: subscription applied
 
         // Prove nothing was replayed and the subscription is still healthy: a fresh live publish arrives.
-        await publisher.PublishAsync("orders.eu.created", Encoding.UTF8.GetBytes("live"));
-        TopicMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout);
+        await publisher.PublishAsync("orders.eu.created", Encoding.UTF8.GetBytes("live"), TestContext.Current.CancellationToken);
+        TopicMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal("live", Encoding.UTF8.GetString(received.Data.Span));
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -250,45 +252,45 @@ public sealed class RetainedMessageTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         await using var sender = CreateClient();
         await using var member = CreateClient();
 
-        await sender.ConnectAsync(listener.Connect(), "Sender");
-        await member.ConnectAsync(listener.Connect(), "Member");
+        await sender.ConnectAsync(listener.Connect(), "Sender", cancellationToken: TestContext.Current.CancellationToken);
+        await member.ConnectAsync(listener.Connect(), "Member", cancellationToken: TestContext.Current.CancellationToken);
 
-        await member.JoinGroupAsync("team");
-        await member.GetClientIdByNameAsync("Sender"); // barrier
-        await sender.JoinGroupAsync("team");
+        await member.JoinGroupAsync("team", TestContext.Current.CancellationToken);
+        await member.GetClientIdByNameAsync("Sender", TestContext.Current.CancellationToken); // barrier
+        await sender.JoinGroupAsync("team", TestContext.Current.CancellationToken);
 
         var receivedTcs = new TaskCompletionSource<GroupMessageReceivedEventArgs>();
         member.GroupMessageReceived += (_, e) => receivedTcs.TrySetResult(e);
 
         byte[] oversizePayload = new byte[Protocol.MaxRetainedMessageBytes + 1];
-        await sender.SendToGroupAsync("team", oversizePayload, retain: true);
+        await sender.SendToGroupAsync("team", oversizePayload, retain: true, cancellationToken: TestContext.Current.CancellationToken);
 
-        GroupMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout);
+        GroupMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(oversizePayload.Length, received.Data.Length);
 
         // Confirm nothing was retained: a late joiner receives no replay, proven by a live send arriving
         // as the very next group message it sees.
         await using var joiner = CreateClient();
-        await joiner.ConnectAsync(listener.Connect(), "Joiner");
+        await joiner.ConnectAsync(listener.Connect(), "Joiner", cancellationToken: TestContext.Current.CancellationToken);
 
         var joinerReceivedTcs = new TaskCompletionSource<GroupMessageReceivedEventArgs>();
         joiner.GroupMessageReceived += (_, e) => joinerReceivedTcs.TrySetResult(e);
 
-        await joiner.JoinGroupAsync("team");
-        await joiner.GetClientIdByNameAsync("Sender"); // barrier: join applied, no replay arrived
+        await joiner.JoinGroupAsync("team", TestContext.Current.CancellationToken);
+        await joiner.GetClientIdByNameAsync("Sender", TestContext.Current.CancellationToken); // barrier: join applied, no replay arrived
 
         Assert.False(joinerReceivedTcs.Task.IsCompleted, "An oversize retained message was replayed.");
 
-        await sender.SendToGroupAsync("team", Encoding.UTF8.GetBytes("live"));
-        GroupMessageReceivedEventArgs joinerReceived = await joinerReceivedTcs.Task.WaitAsync(WaitTimeout);
+        await sender.SendToGroupAsync("team", Encoding.UTF8.GetBytes("live"), TestContext.Current.CancellationToken);
+        GroupMessageReceivedEventArgs joinerReceived = await joinerReceivedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal("live", Encoding.UTF8.GetString(joinerReceived.Data.Span));
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -305,24 +307,23 @@ public sealed class RetainedMessageTests
             listener,
             maxFanOutMessagesPerSecond: 100,
             maxFanOutDeliveriesPerSecond: 3);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         await using var publisher = CreateClient();
-        await publisher.ConnectAsync(listener.Connect(), "Publisher");
+        await publisher.ConnectAsync(listener.Connect(), "Publisher", cancellationToken: TestContext.Current.CancellationToken);
 
         // Five retained topics, all matching the wildcard pattern the subscriber below uses. Published
         // before anyone subscribes, so none of this spends the publisher's own delivery-volume budget —
         // that budget is only charged for an actual recipient, and there are none yet.
         for (int i = 0; i < 5; i++)
         {
-            await publisher.PublishAsync(
-                $"orders.region{i}.created", Encoding.UTF8.GetBytes($"order {i}"), retain: true);
+            await publisher.PublishAsync($"orders.region{i}.created", Encoding.UTF8.GetBytes($"order {i}"), retain: true, cancellationToken: TestContext.Current.CancellationToken);
         }
 
-        await publisher.GetClientIdByNameAsync("Publisher"); // barrier: all five retained
+        await publisher.GetClientIdByNameAsync("Publisher", TestContext.Current.CancellationToken); // barrier: all five retained
 
         await using var subscriber = CreateClient();
-        await subscriber.ConnectAsync(listener.Connect(), "Subscriber");
+        await subscriber.ConnectAsync(listener.Connect(), "Subscriber", cancellationToken: TestContext.Current.CancellationToken);
 
         var received = new List<string>();
         subscriber.TopicMessageReceived += (_, e) =>
@@ -333,11 +334,22 @@ public sealed class RetainedMessageTests
             }
         };
 
-        await subscriber.SubscribeAsync("orders.#");
-        // Barrier: replay runs synchronously within the hub's own handling of the subscribe frame, on
-        // the subscriber's own connection, so a round trip on that same connection guarantees replay —
-        // whatever the budget allowed of it — has already happened by the time this returns.
-        await subscriber.GetClientIdByNameAsync("Publisher");
+        var barrierTcs = new TaskCompletionSource<MessageReceivedEventArgs>();
+        subscriber.MessageReceived += (_, e) => barrierTcs.TrySetResult(e);
+
+        await subscriber.SubscribeAsync("orders.#", TestContext.Current.CancellationToken);
+        // Replay runs synchronously within the hub's own handling of the subscribe frame, on the
+        // subscriber's own connection, so a round trip on that same connection guarantees replay —
+        // whatever the budget allowed of it — has already been queued by the time this returns. Queued,
+        // not delivered: the lookup reply is written straight to the transport, while replayed frames
+        // wait in the subscriber's outbound queue for its send loop, so the reply can overtake them.
+        await subscriber.GetClientIdByNameAsync("Publisher", TestContext.Current.CancellationToken);
+
+        // Barrier on the delivery side: a direct message is queued on the same normal-priority lane as
+        // the replay, after it, and that lane drains in order — so once it arrives, every replayed frame
+        // the budget admitted has arrived too, and the count below is final rather than a snapshot.
+        await publisher.SendAsync(subscriber.Id, Encoding.UTF8.GetBytes("barrier"), TestContext.Current.CancellationToken);
+        await barrierTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         lock (received)
         {
@@ -346,6 +358,6 @@ public sealed class RetainedMessageTests
             Assert.Equal(3, received.Count);
         }
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 }

@@ -21,11 +21,11 @@ public sealed class UnixSocketTransportListenerTests
     {
         string path = TempSocketPath.Create();
         var listener = new UnixSocketTransportListener(path);
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         try
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(() => listener.StartAsync());
+            await Assert.ThrowsAsync<InvalidOperationException>(() => listener.StartAsync(TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -36,13 +36,13 @@ public sealed class UnixSocketTransportListenerTests
     /// <summary>
     /// When AcceptAsync is called before the listener has been started, an InvalidOperationException is thrown.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AcceptAsync_NotStarted_ThrowsInvalidOperationException()
     {
         string path = TempSocketPath.Create();
         var listener = new UnixSocketTransportListener(path);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => listener.AcceptAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => listener.AcceptAsync(TestContext.Current.CancellationToken));
 
         await listener.DisposeAsync().ConfigureAwait(false);
     }
@@ -56,11 +56,11 @@ public sealed class UnixSocketTransportListenerTests
     {
         string path = TempSocketPath.Create();
         var listener = new UnixSocketTransportListener(path);
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         await listener.DisposeAsync().ConfigureAwait(false);
 
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync());
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -71,11 +71,11 @@ public sealed class UnixSocketTransportListenerTests
     {
         string path = TempSocketPath.Create();
         var listener = new UnixSocketTransportListener(path);
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         await listener.DisposeAsync().ConfigureAwait(false);
 
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.StartAsync());
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.StartAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -86,7 +86,7 @@ public sealed class UnixSocketTransportListenerTests
     {
         string path = TempSocketPath.Create();
         var listener = new UnixSocketTransportListener(path);
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         await listener.DisposeAsync().ConfigureAwait(false);
         await listener.DisposeAsync().ConfigureAwait(false);
@@ -103,7 +103,7 @@ public sealed class UnixSocketTransportListenerTests
 
         string path = TempSocketPath.Create();
         var listener = new UnixSocketTransportListener(path);
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         using var start = new SemaphoreSlim(0, disposers);
         var disposals = new Task[disposers];
@@ -114,14 +114,14 @@ public sealed class UnixSocketTransportListenerTests
             {
                 await start.WaitAsync().ConfigureAwait(false);
                 await listener.DisposeAsync().ConfigureAwait(false);
-            });
+            }, TestContext.Current.CancellationToken);
         }
 
         start.Release(disposers);
 
         await Task.WhenAll(disposals).ConfigureAwait(false);
 
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync());
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -136,21 +136,21 @@ public sealed class UnixSocketTransportListenerTests
         {
             string path = TempSocketPath.Create();
             var listener = new UnixSocketTransportListener(path);
-            await listener.StartAsync().ConfigureAwait(false);
+            await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
             using var released = new SemaphoreSlim(0, 2);
 
             Task<Exception?> acceptTask = Task.Run<Exception?>(async () =>
             {
                 await released.WaitAsync().ConfigureAwait(false);
-                return await Record.ExceptionAsync(() => listener.AcceptAsync()).ConfigureAwait(false);
+                return await Record.ExceptionAsync(() => listener.AcceptAsync(TestContext.Current.CancellationToken)).ConfigureAwait(false);
             });
 
             Task disposeTask = Task.Run(async () =>
             {
                 await released.WaitAsync().ConfigureAwait(false);
                 await listener.DisposeAsync().ConfigureAwait(false);
-            });
+            }, TestContext.Current.CancellationToken);
 
             released.Release(2);
 
@@ -169,11 +169,11 @@ public sealed class UnixSocketTransportListenerTests
     public async Task StartAsync_StaleSocketFileExists_DeletesItAndBindsSuccessfully()
     {
         string path = TempSocketPath.Create();
-        await File.WriteAllTextAsync(path, "stale").ConfigureAwait(false);
+        await File.WriteAllTextAsync(path, "stale", TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         var listener = new UnixSocketTransportListener(path);
 
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         await listener.DisposeAsync().ConfigureAwait(false);
     }
@@ -187,7 +187,7 @@ public sealed class UnixSocketTransportListenerTests
     {
         string path = TempSocketPath.Create();
         var listener = new UnixSocketTransportListener(path);
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         Assert.True(File.Exists(path));
 
@@ -216,7 +216,7 @@ public sealed class UnixSocketTransportListenerTests
 
         try
         {
-            await listener.StartAsync().ConfigureAwait(false);
+            await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
             UnixFileMode mode = File.GetUnixFileMode(path);
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, mode);
@@ -246,7 +246,7 @@ public sealed class UnixSocketTransportListenerTests
 
         try
         {
-            await listener.StartAsync().ConfigureAwait(false);
+            await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
             Assert.Equal(customMode, File.GetUnixFileMode(path));
         }

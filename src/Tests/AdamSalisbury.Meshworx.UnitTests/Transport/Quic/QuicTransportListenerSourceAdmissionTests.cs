@@ -106,7 +106,7 @@ public sealed class QuicTransportListenerSourceAdmissionTests
                 {
                     Interlocked.Increment(ref admittedCount);
                 }
-            });
+            }, TestContext.Current.CancellationToken);
         }
 
         await Task.WhenAll(tasks).ConfigureAwait(false);

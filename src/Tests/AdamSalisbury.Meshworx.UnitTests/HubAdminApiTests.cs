@@ -29,18 +29,18 @@ public sealed class HubAdminApiTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         DateTimeOffset before = DateTimeOffset.UtcNow;
 
         await using var alice = CreateClient();
-        await alice.ConnectAsync(listener.Connect(), "Alice");
-        await alice.JoinGroupAsync("team");
-        await alice.GetClientIdByNameAsync("Alice"); // barrier: join applied
+        await alice.ConnectAsync(listener.Connect(), "Alice", cancellationToken: TestContext.Current.CancellationToken);
+        await alice.JoinGroupAsync("team", TestContext.Current.CancellationToken);
+        await alice.GetClientIdByNameAsync("Alice", TestContext.Current.CancellationToken); // barrier: join applied
 
         await using var bob = CreateClient();
-        await bob.ConnectAsync(listener.Connect(), "Bob");
-        await bob.GetClientIdByNameAsync("Alice"); // barrier: both connections fully registered
+        await bob.ConnectAsync(listener.Connect(), "Bob", cancellationToken: TestContext.Current.CancellationToken);
+        await bob.GetClientIdByNameAsync("Alice", TestContext.Current.CancellationToken); // barrier: both connections fully registered
 
         DateTimeOffset after = DateTimeOffset.UtcNow;
 
@@ -55,7 +55,7 @@ public sealed class HubAdminApiTests
         Assert.Equal("Bob", bobInfo.Name);
         Assert.Empty(bobInfo.Groups);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -70,7 +70,7 @@ public sealed class HubAdminApiTests
     public async Task GetClients_QueueDepthReflectsUndeliveredFrames()
     {
         var fixture = new MeshHubFixture();
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         var recipient = await fixture.RegisterClientAsync("Recipient");
 
@@ -86,7 +86,7 @@ public sealed class HubAdminApiTests
         // four enqueued afterwards have nowhere to go while the loop is stuck sending the first, so they
         // are what OutboundQueueDepth reports: frames still waiting their turn, not one already in flight.
         Assert.True(fixture.Hub.TryQueueRawFrameForTesting(recipient.Id, [0xFF]));
-        await sendCalledTcs.Task.WaitAsync(WaitTimeout);
+        await sendCalledTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         for (int i = 0; i < 4; i++)
         {
@@ -99,7 +99,7 @@ public sealed class HubAdminApiTests
         blockedSendTcs.TrySetResult();
         recipient.Disconnect();
 
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -111,17 +111,20 @@ public sealed class HubAdminApiTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         await using var alice = CreateClient();
-        await alice.ConnectAsync(listener.Connect(), "Alice");
+        await alice.ConnectAsync(listener.Connect(), "Alice", cancellationToken: TestContext.Current.CancellationToken);
         await using var bob = CreateClient();
-        await bob.ConnectAsync(listener.Connect(), "Bob");
+        await bob.ConnectAsync(listener.Connect(), "Bob", cancellationToken: TestContext.Current.CancellationToken);
 
-        await alice.JoinGroupAsync("team");
-        await bob.JoinGroupAsync("team");
-        await bob.JoinGroupAsync("solo");
-        await bob.GetClientIdByNameAsync("Alice"); // barrier: every join applied
+        await alice.JoinGroupAsync("team", TestContext.Current.CancellationToken);
+        await bob.JoinGroupAsync("team", TestContext.Current.CancellationToken);
+        await bob.JoinGroupAsync("solo", TestContext.Current.CancellationToken);
+
+        // One barrier per connection: a round trip only orders the frames sent on its own connection.
+        await alice.GetClientIdByNameAsync("Bob", TestContext.Current.CancellationToken); // barrier: Alice's join applied
+        await bob.GetClientIdByNameAsync("Alice", TestContext.Current.CancellationToken); // barrier: Bob's joins applied
 
         GroupInfo team = Assert.Single(hub.GetGroups(), g => g.Name == "team");
         Assert.Equal([alice.Id, bob.Id], team.MemberIds.OrderBy(id => id == alice.Id ? 0 : 1));
@@ -129,13 +132,13 @@ public sealed class HubAdminApiTests
         GroupInfo solo = Assert.Single(hub.GetGroups(), g => g.Name == "solo");
         Assert.Equal([bob.Id], solo.MemberIds);
 
-        await bob.LeaveGroupAsync("solo");
-        await bob.GetClientIdByNameAsync("Alice"); // barrier: leave applied
+        await bob.LeaveGroupAsync("solo", TestContext.Current.CancellationToken);
+        await bob.GetClientIdByNameAsync("Alice", TestContext.Current.CancellationToken); // barrier: leave applied
 
         Assert.DoesNotContain(hub.GetGroups(), g => g.Name == "solo");
         Assert.Single(hub.GetGroups(), g => g.Name == "team");
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -147,17 +150,20 @@ public sealed class HubAdminApiTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         await using var alice = CreateClient();
-        await alice.ConnectAsync(listener.Connect(), "Alice");
+        await alice.ConnectAsync(listener.Connect(), "Alice", cancellationToken: TestContext.Current.CancellationToken);
         await using var bob = CreateClient();
-        await bob.ConnectAsync(listener.Connect(), "Bob");
+        await bob.ConnectAsync(listener.Connect(), "Bob", cancellationToken: TestContext.Current.CancellationToken);
 
-        await alice.SubscribeAsync("orders.+.created");
-        await bob.SubscribeAsync("orders.+.created");
-        await bob.SubscribeAsync("invoices.#");
-        await bob.GetClientIdByNameAsync("Alice"); // barrier: every subscribe applied
+        await alice.SubscribeAsync("orders.+.created", TestContext.Current.CancellationToken);
+        await bob.SubscribeAsync("orders.+.created", TestContext.Current.CancellationToken);
+        await bob.SubscribeAsync("invoices.#", TestContext.Current.CancellationToken);
+
+        // One barrier per connection: a round trip only orders the frames sent on its own connection.
+        await alice.GetClientIdByNameAsync("Bob", TestContext.Current.CancellationToken); // barrier: Alice's subscribe applied
+        await bob.GetClientIdByNameAsync("Alice", TestContext.Current.CancellationToken); // barrier: Bob's subscribes applied
 
         TopicSubscriptionInfo shared = Assert.Single(hub.GetTopics(), t => t.Pattern == "orders.+.created");
         Assert.Equal([alice.Id, bob.Id], shared.SubscriberIds.OrderBy(id => id == alice.Id ? 0 : 1));
@@ -165,13 +171,13 @@ public sealed class HubAdminApiTests
         TopicSubscriptionInfo wildcard = Assert.Single(hub.GetTopics(), t => t.Pattern == "invoices.#");
         Assert.Equal([bob.Id], wildcard.SubscriberIds);
 
-        await bob.UnsubscribeAsync("invoices.#");
-        await bob.GetClientIdByNameAsync("Alice"); // barrier: unsubscribe applied
+        await bob.UnsubscribeAsync("invoices.#", TestContext.Current.CancellationToken);
+        await bob.GetClientIdByNameAsync("Alice", TestContext.Current.CancellationToken); // barrier: unsubscribe applied
 
         Assert.DoesNotContain(hub.GetTopics(), t => t.Pattern == "invoices.#");
         Assert.Single(hub.GetTopics(), t => t.Pattern == "orders.+.created");
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -184,16 +190,19 @@ public sealed class HubAdminApiTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         await using var target = CreateClient();
-        await target.ConnectAsync(listener.Connect(), "Target");
-        await target.JoinGroupAsync("team");
+        await target.ConnectAsync(listener.Connect(), "Target", cancellationToken: TestContext.Current.CancellationToken);
+        await target.JoinGroupAsync("team", TestContext.Current.CancellationToken);
 
         await using var observer = CreateClient();
-        await observer.ConnectAsync(listener.Connect(), "Observer");
-        await observer.JoinGroupAsync("team");
-        await observer.GetClientIdByNameAsync("Target"); // barrier: both joins applied
+        await observer.ConnectAsync(listener.Connect(), "Observer", cancellationToken: TestContext.Current.CancellationToken);
+        await observer.JoinGroupAsync("team", TestContext.Current.CancellationToken);
+
+        // One barrier per connection: a round trip only orders the frames sent on its own connection.
+        await target.GetClientIdByNameAsync("Observer", TestContext.Current.CancellationToken); // barrier: the target's join applied
+        await observer.GetClientIdByNameAsync("Target", TestContext.Current.CancellationToken); // barrier: the observer's join applied
 
         // Captured before disconnecting: MeshClient.Id resets once the client notices its own connection
         // has closed, and that can race the hub-side ClientDisconnected event this test also waits on.
@@ -211,7 +220,7 @@ public sealed class HubAdminApiTests
         bool requested = hub.DisconnectClient(targetId, "misbehaving client");
         Assert.True(requested);
 
-        ClientConnectionEventArgs disconnected = await disconnectedTcs.Task.WaitAsync(WaitTimeout);
+        ClientConnectionEventArgs disconnected = await disconnectedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal("Target", disconnected.ClientName);
         Assert.Equal("misbehaving client", disconnected.Reason);
 
@@ -222,7 +231,7 @@ public sealed class HubAdminApiTests
         GroupInfo team = Assert.Single(hub.GetGroups(), g => g.Name == "team");
         Assert.Equal([observer.Id], team.MemberIds);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -234,11 +243,11 @@ public sealed class HubAdminApiTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         Assert.False(hub.DisconnectClient(Guid.NewGuid()));
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -250,18 +259,18 @@ public sealed class HubAdminApiTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         var disconnectedTcs = new TaskCompletionSource<ClientConnectionEventArgs>();
         hub.ClientDisconnected += (_, e) => disconnectedTcs.TrySetResult(e);
 
         var client = CreateClient();
-        await client.ConnectAsync(listener.Connect(), "Client");
+        await client.ConnectAsync(listener.Connect(), "Client", cancellationToken: TestContext.Current.CancellationToken);
         await client.DisposeAsync();
 
-        ClientConnectionEventArgs disconnected = await disconnectedTcs.Task.WaitAsync(WaitTimeout);
+        ClientConnectionEventArgs disconnected = await disconnectedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Null(disconnected.Reason);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 }

@@ -14,7 +14,7 @@ public sealed class MeshHubCompressionCapabilityTests
     public async Task AdvertisedAlgorithms_AreReturnedToAnotherClientInOrder()
     {
         var fixture = new MeshHubFixture();
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         MultiMessageRegisteredClient subject = await RegisterAsync(fixture, "Subject");
         (MultiMessageRegisteredClient asker, FrameRecorder frames) = await RegisterWithRecorderAsync(fixture, "Asker");
@@ -26,7 +26,7 @@ public sealed class MeshHubCompressionCapabilityTests
 
         byte[] response = await frames
             .WaitForAsync(f => f.Length >= 7 && f[0] == (byte)MessageType.CompressionCapabilityResponse)
-            .WaitAsync(TestTimeouts.Wait);
+            .WaitAsync(TestTimeouts.Wait, TestContext.Current.CancellationToken);
 
         Assert.Equal(7, BinaryPrimitives.ReadInt32BigEndian(response.AsSpan(1, 4)));
         Assert.Equal(0x01, response[5]);
@@ -41,7 +41,7 @@ public sealed class MeshHubCompressionCapabilityTests
         // Found, but with nothing to offer — which is a different answer from "no such client", and a
         // sender can act on either the same way.
         var fixture = new MeshHubFixture();
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         MultiMessageRegisteredClient subject = await RegisterAsync(fixture, "Subject");
         (MultiMessageRegisteredClient asker, FrameRecorder frames) = await RegisterWithRecorderAsync(fixture, "Asker");
@@ -50,7 +50,7 @@ public sealed class MeshHubCompressionCapabilityTests
 
         byte[] response = await frames
             .WaitForAsync(f => f.Length >= 7 && f[0] == (byte)MessageType.CompressionCapabilityResponse)
-            .WaitAsync(TestTimeouts.Wait);
+            .WaitAsync(TestTimeouts.Wait, TestContext.Current.CancellationToken);
 
         Assert.Equal(0x01, response[5]);
         Assert.True(CompressionCapabilityEnvelope.TryRead(response.AsSpan(6), out IReadOnlyList<string> advertised));
@@ -62,7 +62,7 @@ public sealed class MeshHubCompressionCapabilityTests
     {
         // Answering "not found" is what keeps the asking client from waiting out its own timeout.
         var fixture = new MeshHubFixture();
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         (MultiMessageRegisteredClient asker, FrameRecorder frames) = await RegisterWithRecorderAsync(fixture, "Asker");
 
@@ -70,7 +70,7 @@ public sealed class MeshHubCompressionCapabilityTests
 
         byte[] response = await frames
             .WaitForAsync(f => f.Length >= 7 && f[0] == (byte)MessageType.CompressionCapabilityResponse)
-            .WaitAsync(TestTimeouts.Wait);
+            .WaitAsync(TestTimeouts.Wait, TestContext.Current.CancellationToken);
 
         Assert.Equal(3, BinaryPrimitives.ReadInt32BigEndian(response.AsSpan(1, 4)));
         Assert.Equal(0x00, response[5]);
@@ -82,7 +82,7 @@ public sealed class MeshHubCompressionCapabilityTests
     public async Task ReAdvertising_ReplacesTheSetWholesale()
     {
         var fixture = new MeshHubFixture();
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         MultiMessageRegisteredClient subject = await RegisterAsync(fixture, "Subject");
         (MultiMessageRegisteredClient asker, FrameRecorder frames) = await RegisterWithRecorderAsync(fixture, "Asker");
@@ -97,7 +97,7 @@ public sealed class MeshHubCompressionCapabilityTests
 
         byte[] response = await frames
             .WaitForAsync(f => f.Length >= 7 && f[0] == (byte)MessageType.CompressionCapabilityResponse)
-            .WaitAsync(TestTimeouts.Wait);
+            .WaitAsync(TestTimeouts.Wait, TestContext.Current.CancellationToken);
 
         Assert.True(CompressionCapabilityEnvelope.TryRead(response.AsSpan(6), out IReadOnlyList<string> advertised));
         Assert.Equal(["zstd"], advertised);
@@ -109,7 +109,7 @@ public sealed class MeshHubCompressionCapabilityTests
         // Rejected in its entirety rather than partially applied, and silently — mirroring
         // SetClientAttributes, which has no reply either.
         var fixture = new MeshHubFixture();
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         MultiMessageRegisteredClient subject = await RegisterAsync(fixture, "Subject");
         (MultiMessageRegisteredClient asker, FrameRecorder frames) = await RegisterWithRecorderAsync(fixture, "Asker");
@@ -129,7 +129,7 @@ public sealed class MeshHubCompressionCapabilityTests
 
         byte[] response = await frames
             .WaitForAsync(f => f.Length >= 7 && f[0] == (byte)MessageType.CompressionCapabilityResponse)
-            .WaitAsync(TestTimeouts.Wait);
+            .WaitAsync(TestTimeouts.Wait, TestContext.Current.CancellationToken);
 
         Assert.True(CompressionCapabilityEnvelope.TryRead(response.AsSpan(6), out IReadOnlyList<string> advertised));
         Assert.Equal(["br", "deflate", "x-rle"], advertised);
@@ -139,7 +139,7 @@ public sealed class MeshHubCompressionCapabilityTests
     public async Task OversizedAdvertisement_IsIgnored()
     {
         var fixture = new MeshHubFixture();
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         MultiMessageRegisteredClient subject = await RegisterAsync(fixture, "Subject");
         (MultiMessageRegisteredClient asker, FrameRecorder frames) = await RegisterWithRecorderAsync(fixture, "Asker");
@@ -155,7 +155,7 @@ public sealed class MeshHubCompressionCapabilityTests
 
         byte[] response = await frames
             .WaitForAsync(f => f.Length >= 7 && f[0] == (byte)MessageType.CompressionCapabilityResponse)
-            .WaitAsync(TestTimeouts.Wait);
+            .WaitAsync(TestTimeouts.Wait, TestContext.Current.CancellationToken);
 
         Assert.True(CompressionCapabilityEnvelope.TryRead(response.AsSpan(6), out IReadOnlyList<string> advertised));
         Assert.Equal(["br"], advertised);
@@ -169,7 +169,7 @@ public sealed class MeshHubCompressionCapabilityTests
         byte older = (byte)(Protocol.CompressionNegotiationMinVersion - 1);
 
         var fixture = new MeshHubFixture();
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         MultiMessageRegisteredClient subject = await RegisterAsync(fixture, "Subject", older);
         (MultiMessageRegisteredClient asker, FrameRecorder frames) =
@@ -184,7 +184,7 @@ public sealed class MeshHubCompressionCapabilityTests
 
         byte[] lookup = await frames
             .WaitForAsync(f => f.Length >= 6 && f[0] == (byte)MessageType.ClientLookupResponse)
-            .WaitAsync(TestTimeouts.Wait);
+            .WaitAsync(TestTimeouts.Wait, TestContext.Current.CancellationToken);
 
         Assert.Equal(6, BinaryPrimitives.ReadInt32BigEndian(lookup.AsSpan(1, 4)));
         Assert.DoesNotContain(

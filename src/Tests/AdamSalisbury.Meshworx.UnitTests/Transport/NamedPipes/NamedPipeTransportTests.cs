@@ -13,17 +13,17 @@ public sealed class NamedPipeTransportTests
     /// When the pipe name is null or empty, an ArgumentException is thrown — checked before the
     /// platform guard, so it applies uniformly regardless of operating system.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task ConnectAsync_EmptyPipeName_ThrowsArgumentException()
     {
-        await Assert.ThrowsAsync<ArgumentException>(() => NamedPipeTransport.ConnectAsync(string.Empty));
+        await Assert.ThrowsAsync<ArgumentException>(() => NamedPipeTransport.ConnectAsync(string.Empty, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     /// <summary>
     /// On a non-Windows platform, ConnectAsync throws PlatformNotSupportedException rather than
     /// attempting a connection that could never succeed.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task ConnectAsync_NonWindowsPlatform_ThrowsPlatformNotSupportedException()
     {
         if (OperatingSystem.IsWindows())
@@ -34,6 +34,6 @@ public sealed class NamedPipeTransportTests
         }
 
         await Assert.ThrowsAsync<PlatformNotSupportedException>(
-            () => NamedPipeTransport.ConnectAsync("meshworx-test-pipe"));
+            () => NamedPipeTransport.ConnectAsync("meshworx-test-pipe", cancellationToken: TestContext.Current.CancellationToken));
     }
 }

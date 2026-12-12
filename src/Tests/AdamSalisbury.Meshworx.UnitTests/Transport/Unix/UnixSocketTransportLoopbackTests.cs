@@ -15,23 +15,23 @@ public sealed class UnixSocketTransportLoopbackTests
     {
         string path = TempSocketPath.Create();
         var listener = new UnixSocketTransportListener(path);
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         try
         {
-            var connectTask = UnixSocketTransport.ConnectAsync(path);
-            var acceptTask = listener.AcceptAsync();
+            var connectTask = UnixSocketTransport.ConnectAsync(path, TestContext.Current.CancellationToken);
+            var acceptTask = listener.AcceptAsync(TestContext.Current.CancellationToken);
 
             await using UnixSocketTransport clientTransport = await connectTask.ConfigureAwait(false);
             await using var serverTransport = await acceptTask.ConfigureAwait(false);
 
             var fromClient = new byte[] { 10, 20, 30 };
-            await clientTransport.SendAsync(fromClient).ConfigureAwait(false);
-            Assert.Equal(fromClient, await serverTransport.ReceiveAsync().ConfigureAwait(false));
+            await clientTransport.SendAsync(fromClient, TestContext.Current.CancellationToken).ConfigureAwait(false);
+            Assert.Equal(fromClient, await serverTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false));
 
             var fromServer = new byte[] { 40, 50, 60 };
-            await serverTransport.SendAsync(fromServer).ConfigureAwait(false);
-            Assert.Equal(fromServer, await clientTransport.ReceiveAsync().ConfigureAwait(false));
+            await serverTransport.SendAsync(fromServer, TestContext.Current.CancellationToken).ConfigureAwait(false);
+            Assert.Equal(fromServer, await clientTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false));
         }
         finally
         {
@@ -48,18 +48,18 @@ public sealed class UnixSocketTransportLoopbackTests
     {
         string path = TempSocketPath.Create();
         var listener = new UnixSocketTransportListener(path);
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         try
         {
-            var connectTask = UnixSocketTransport.ConnectAsync(path);
-            var acceptTask = listener.AcceptAsync();
+            var connectTask = UnixSocketTransport.ConnectAsync(path, TestContext.Current.CancellationToken);
+            var acceptTask = listener.AcceptAsync(TestContext.Current.CancellationToken);
 
             await using UnixSocketTransport clientTransport = await connectTask.ConfigureAwait(false);
             await using var serverTransport = await acceptTask.ConfigureAwait(false);
 
             var oversized = new byte[(1024 * 1024) + 1];
-            await Assert.ThrowsAsync<ArgumentException>(() => clientTransport.SendAsync(oversized));
+            await Assert.ThrowsAsync<ArgumentException>(() => clientTransport.SendAsync(oversized, TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -76,19 +76,19 @@ public sealed class UnixSocketTransportLoopbackTests
     {
         string path = TempSocketPath.Create();
         var listener = new UnixSocketTransportListener(path);
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         try
         {
-            var connectTask = UnixSocketTransport.ConnectAsync(path);
-            var acceptTask = listener.AcceptAsync();
+            var connectTask = UnixSocketTransport.ConnectAsync(path, TestContext.Current.CancellationToken);
+            var acceptTask = listener.AcceptAsync(TestContext.Current.CancellationToken);
 
             UnixSocketTransport clientTransport = await connectTask.ConfigureAwait(false);
             await using var serverTransport = await acceptTask.ConfigureAwait(false);
 
             await clientTransport.DisposeAsync().ConfigureAwait(false);
 
-            byte[]? received = await serverTransport.ReceiveAsync().ConfigureAwait(false);
+            byte[]? received = await serverTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
             Assert.Null(received);
         }
         finally
@@ -107,12 +107,12 @@ public sealed class UnixSocketTransportLoopbackTests
     {
         string path = TempSocketPath.Create();
         var listener = new UnixSocketTransportListener(path);
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         try
         {
-            var connectTask = UnixSocketTransport.ConnectAsync(path);
-            var acceptTask = listener.AcceptAsync();
+            var connectTask = UnixSocketTransport.ConnectAsync(path, TestContext.Current.CancellationToken);
+            var acceptTask = listener.AcceptAsync(TestContext.Current.CancellationToken);
 
             await using UnixSocketTransport clientTransport = await connectTask.ConfigureAwait(false);
             await using var serverTransport = await acceptTask.ConfigureAwait(false);
@@ -121,11 +121,11 @@ public sealed class UnixSocketTransportLoopbackTests
 
             byte[][] payloads = [[1, 2], [3], [4, 5, 6]];
             ReadOnlyMemory<byte>[] batch = [payloads[0], payloads[1], payloads[2]];
-            await batchTransport.SendAsync(batch);
+            await batchTransport.SendAsync(batch, TestContext.Current.CancellationToken);
 
             foreach (byte[] expected in payloads)
             {
-                Assert.Equal(expected, await serverTransport.ReceiveAsync().ConfigureAwait(false));
+                Assert.Equal(expected, await serverTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false));
             }
         }
         finally
@@ -142,6 +142,6 @@ public sealed class UnixSocketTransportLoopbackTests
     {
         string path = TempSocketPath.Create();
 
-        await Assert.ThrowsAnyAsync<Exception>(() => UnixSocketTransport.ConnectAsync(path));
+        await Assert.ThrowsAnyAsync<Exception>(() => UnixSocketTransport.ConnectAsync(path, TestContext.Current.CancellationToken));
     }
 }

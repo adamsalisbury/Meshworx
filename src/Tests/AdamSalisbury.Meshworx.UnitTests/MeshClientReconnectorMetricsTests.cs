@@ -29,7 +29,7 @@ public sealed class MeshClientReconnectorMetricsTests
     {
         var firstListener = new InMemoryTransportListener();
         var firstHub = CreateHub(firstListener);
-        await firstHub.StartAsync();
+        await firstHub.StartAsync(TestContext.Current.CancellationToken);
 
         // The factory targets whichever listener the single-element holder points at.
         var listenerHolder = new[] { firstListener };
@@ -48,7 +48,7 @@ public sealed class MeshClientReconnectorMetricsTests
         var reconnectedTcs = new TaskCompletionSource();
         reconnector.Reconnected += (_, _) => reconnectedTcs.TrySetResult();
 
-        await reconnector.StartAsync();
+        await reconnector.StartAsync(TestContext.Current.CancellationToken);
         Assert.True(client.IsConnected);
 
         // The initial connection StartAsync just made is not itself a reconnect.
@@ -57,17 +57,17 @@ public sealed class MeshClientReconnectorMetricsTests
         // Stand up a replacement hub and point the factory at it before dropping the first connection.
         var secondListener = new InMemoryTransportListener();
         await using var secondHub = CreateHub(secondListener);
-        await secondHub.StartAsync();
+        await secondHub.StartAsync(TestContext.Current.CancellationToken);
         Volatile.Write(ref listenerHolder[0], secondListener);
 
         // Dropping the first hub disconnects the client, triggering reconnection to the second hub.
-        await firstHub.StopAsync();
+        await firstHub.StopAsync(TestContext.Current.CancellationToken);
         await firstHub.DisposeAsync();
 
-        await reconnectedTcs.Task.WaitAsync(WaitTimeout);
+        await reconnectedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         Assert.Equal([1L], capture.Values);
 
-        await secondHub.StopAsync();
+        await secondHub.StopAsync(TestContext.Current.CancellationToken);
     }
 }

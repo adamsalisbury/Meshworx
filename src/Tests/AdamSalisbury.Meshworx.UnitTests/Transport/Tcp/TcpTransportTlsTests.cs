@@ -22,19 +22,16 @@ public sealed class TcpTransportTlsTests
             new IPEndPoint(IPAddress.Loopback, 0),
             new SslServerAuthenticationOptions { ServerCertificate = serverCertificate });
 
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
         {
-            var connectTask = TcpTransport.ConnectAsync(
-                "localhost",
-                port,
-                new SslClientAuthenticationOptions
-                {
-                    RemoteCertificateValidationCallback = TestCertificates.PinnedTo(serverCertificate),
-                });
-            var acceptTask = listener.AcceptAsync();
+            var connectTask = TcpTransport.ConnectAsync("localhost", port, new SslClientAuthenticationOptions
+            {
+                RemoteCertificateValidationCallback = TestCertificates.PinnedTo(serverCertificate),
+            }, TestContext.Current.CancellationToken);
+            var acceptTask = listener.AcceptAsync(TestContext.Current.CancellationToken);
 
             await using TcpTransport clientTransport = await connectTask.ConfigureAwait(false);
             await using ITransport serverTransport = await acceptTask.ConfigureAwait(false);
@@ -43,12 +40,12 @@ public sealed class TcpTransportTlsTests
             Assert.True(Assert.IsType<TcpTransport>(serverTransport).IsEncrypted);
 
             var fromClient = new byte[] { 10, 20, 30 };
-            await clientTransport.SendAsync(fromClient).ConfigureAwait(false);
-            Assert.Equal(fromClient, await serverTransport.ReceiveAsync().ConfigureAwait(false));
+            await clientTransport.SendAsync(fromClient, TestContext.Current.CancellationToken).ConfigureAwait(false);
+            Assert.Equal(fromClient, await serverTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false));
 
             var fromServer = new byte[] { 40, 50, 60 };
-            await serverTransport.SendAsync(fromServer).ConfigureAwait(false);
-            Assert.Equal(fromServer, await clientTransport.ReceiveAsync().ConfigureAwait(false));
+            await serverTransport.SendAsync(fromServer, TestContext.Current.CancellationToken).ConfigureAwait(false);
+            Assert.Equal(fromServer, await clientTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false));
         }
         finally
         {
@@ -78,7 +75,7 @@ public sealed class TcpTransportTlsTests
         try
         {
             SynchronizationContext.SetSynchronizationContext(new NeverPumpingSynchronizationContext());
-            await listener.StartAsync().ConfigureAwait(false);
+            await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -89,21 +86,18 @@ public sealed class TcpTransportTlsTests
 
         try
         {
-            var connectTask = TcpTransport.ConnectAsync(
-                "localhost",
-                port,
-                new SslClientAuthenticationOptions
-                {
-                    RemoteCertificateValidationCallback = TestCertificates.PinnedTo(serverCertificate),
-                });
-            var acceptTask = listener.AcceptAsync();
+            var connectTask = TcpTransport.ConnectAsync("localhost", port, new SslClientAuthenticationOptions
+            {
+                RemoteCertificateValidationCallback = TestCertificates.PinnedTo(serverCertificate),
+            }, TestContext.Current.CancellationToken);
+            var acceptTask = listener.AcceptAsync(TestContext.Current.CancellationToken);
 
             await using TcpTransport clientTransport = await connectTask.ConfigureAwait(false);
             await using ITransport serverTransport = await acceptTask.ConfigureAwait(false);
 
             var payload = new byte[] { 1, 2, 3 };
-            await clientTransport.SendAsync(payload).ConfigureAwait(false);
-            Assert.Equal(payload, await serverTransport.ReceiveAsync().ConfigureAwait(false));
+            await clientTransport.SendAsync(payload, TestContext.Current.CancellationToken).ConfigureAwait(false);
+            Assert.Equal(payload, await serverTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false));
         }
         finally
         {
@@ -137,19 +131,16 @@ public sealed class TcpTransportTlsTests
             new IPEndPoint(IPAddress.Loopback, 0),
             new SslServerAuthenticationOptions { ServerCertificate = serverCertificate });
 
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
         {
             await Assert.ThrowsAsync<AuthenticationException>(
-                () => TcpTransport.ConnectAsync(
-                    "localhost",
-                    port,
-                    new SslClientAuthenticationOptions
-                    {
-                        RemoteCertificateValidationCallback = (_, _, _, _) => false,
-                    }));
+                () => TcpTransport.ConnectAsync("localhost", port, new SslClientAuthenticationOptions
+                {
+                    RemoteCertificateValidationCallback = (_, _, _, _) => false,
+                }, TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -176,27 +167,24 @@ public sealed class TcpTransportTlsTests
                 RemoteCertificateValidationCallback = TestCertificates.PinnedTo(clientCertificate),
             });
 
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
         {
-            var connectTask = TcpTransport.ConnectAsync(
-                "localhost",
-                port,
-                new SslClientAuthenticationOptions
-                {
-                    ClientCertificates = [clientCertificate],
-                    RemoteCertificateValidationCallback = TestCertificates.PinnedTo(serverCertificate),
-                });
-            var acceptTask = listener.AcceptAsync();
+            var connectTask = TcpTransport.ConnectAsync("localhost", port, new SslClientAuthenticationOptions
+            {
+                ClientCertificates = [clientCertificate],
+                RemoteCertificateValidationCallback = TestCertificates.PinnedTo(serverCertificate),
+            }, TestContext.Current.CancellationToken);
+            var acceptTask = listener.AcceptAsync(TestContext.Current.CancellationToken);
 
             await using TcpTransport clientTransport = await connectTask.ConfigureAwait(false);
             await using ITransport serverTransport = await acceptTask.ConfigureAwait(false);
 
             var payload = new byte[] { 1, 2, 3, 4 };
-            await clientTransport.SendAsync(payload).ConfigureAwait(false);
-            Assert.Equal(payload, await serverTransport.ReceiveAsync().ConfigureAwait(false));
+            await clientTransport.SendAsync(payload, TestContext.Current.CancellationToken).ConfigureAwait(false);
+            Assert.Equal(payload, await serverTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false));
         }
         finally
         {
@@ -224,7 +212,7 @@ public sealed class TcpTransportTlsTests
                 RemoteCertificateValidationCallback = TestCertificates.PinnedTo(trustedClient),
             });
 
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
@@ -237,14 +225,11 @@ public sealed class TcpTransportTlsTests
             // the test is that the listener never hands the connection to the hub.
             try
             {
-                await using TcpTransport clientTransport = await TcpTransport.ConnectAsync(
-                    "localhost",
-                    port,
-                    new SslClientAuthenticationOptions
-                    {
-                        ClientCertificates = [untrustedClient],
-                        RemoteCertificateValidationCallback = TestCertificates.PinnedTo(serverCertificate),
-                    }).ConfigureAwait(false);
+                await using TcpTransport clientTransport = await TcpTransport.ConnectAsync("localhost", port, new SslClientAuthenticationOptions
+                {
+                    ClientCertificates = [untrustedClient],
+                    RemoteCertificateValidationCallback = TestCertificates.PinnedTo(serverCertificate),
+                }, TestContext.Current.CancellationToken).ConfigureAwait(false);
             }
             catch (AuthenticationException)
             {
@@ -281,7 +266,7 @@ public sealed class TcpTransportTlsTests
             new SslServerAuthenticationOptions { ServerCertificate = serverCertificate },
             tlsHandshakeTimeout: TimeSpan.FromMilliseconds(300));
 
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
@@ -289,22 +274,19 @@ public sealed class TcpTransportTlsTests
             // A bare socket that connects and then says nothing: exactly the peer that would stall an
             // accept-path handshake.
             using var silent = new System.Net.Sockets.TcpClient();
-            await silent.ConnectAsync(IPAddress.Loopback, port).ConfigureAwait(false);
+            await silent.ConnectAsync(IPAddress.Loopback, port, TestContext.Current.CancellationToken).ConfigureAwait(false);
 
-            var connectTask = TcpTransport.ConnectAsync(
-                "localhost",
-                port,
-                new SslClientAuthenticationOptions
-                {
-                    RemoteCertificateValidationCallback = TestCertificates.PinnedTo(serverCertificate),
-                });
+            var connectTask = TcpTransport.ConnectAsync("localhost", port, new SslClientAuthenticationOptions
+            {
+                RemoteCertificateValidationCallback = TestCertificates.PinnedTo(serverCertificate),
+            }, TestContext.Current.CancellationToken);
 
             await using TcpTransport clientTransport = await connectTask.ConfigureAwait(false);
-            await using ITransport serverTransport = await listener.AcceptAsync().ConfigureAwait(false);
+            await using ITransport serverTransport = await listener.AcceptAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
             var payload = new byte[] { 7, 7, 7 };
-            await clientTransport.SendAsync(payload).ConfigureAwait(false);
-            Assert.Equal(payload, await serverTransport.ReceiveAsync().ConfigureAwait(false));
+            await clientTransport.SendAsync(payload, TestContext.Current.CancellationToken).ConfigureAwait(false);
+            Assert.Equal(payload, await serverTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false));
 
             // The listener must have closed the silent peer once its handshake timed out. A read of zero
             // bytes is end of stream; without the timeout this read would block until the test's deadline.
@@ -343,7 +325,7 @@ public sealed class TcpTransportTlsTests
             tlsHandshakeTimeout: TimeSpan.FromSeconds(20),
             maxConcurrentTlsHandshakes: handshakeSlots);
 
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         var silentPeers = new List<System.Net.Sockets.TcpClient>();
@@ -353,7 +335,7 @@ public sealed class TcpTransportTlsTests
             {
                 var silent = new System.Net.Sockets.TcpClient();
                 silentPeers.Add(silent);
-                await silent.ConnectAsync(IPAddress.Loopback, port).ConfigureAwait(false);
+                await silent.ConnectAsync(IPAddress.Loopback, port, TestContext.Current.CancellationToken).ConfigureAwait(false);
             }
 
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -399,14 +381,14 @@ public sealed class TcpTransportTlsTests
             new SslServerAuthenticationOptions { ServerCertificate = serverCertificate },
             tlsHandshakeTimeout: TimeSpan.FromMilliseconds(300));
 
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
         {
             await using TcpTransport cleartext =
-                await TcpTransport.ConnectAsync("127.0.0.1", port).ConfigureAwait(false);
-            await cleartext.SendAsync(new byte[] { 1, 2, 3 }).ConfigureAwait(false);
+                await TcpTransport.ConnectAsync("127.0.0.1", port, TestContext.Current.CancellationToken).ConfigureAwait(false);
+            await cleartext.SendAsync(new byte[] { 1, 2, 3 }, TestContext.Current.CancellationToken).ConfigureAwait(false);
 
             using var acceptCts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => listener.AcceptAsync(acceptCts.Token));
@@ -456,11 +438,11 @@ public sealed class TcpTransportTlsTests
     /// When ConnectAsync is given null TLS options it throws rather than quietly falling back to a
     /// cleartext connection.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task ConnectAsync_NullTlsOptions_ThrowsArgumentNullException()
     {
         await Assert.ThrowsAsync<ArgumentNullException>(
-            () => TcpTransport.ConnectAsync("localhost", 1, tlsOptions: null!));
+            () => TcpTransport.ConnectAsync("localhost", 1, tlsOptions: null!, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -476,7 +458,7 @@ public sealed class TcpTransportTlsTests
             new IPEndPoint(IPAddress.Loopback, 0),
             new SslServerAuthenticationOptions { ServerCertificate = serverCertificate });
 
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
@@ -495,8 +477,8 @@ public sealed class TcpTransportTlsTests
                 },
             };
 
-            var connectTask = TcpTransport.ConnectAsync("localhost", port, clientOptions);
-            var acceptTask = listener.AcceptAsync();
+            var connectTask = TcpTransport.ConnectAsync("localhost", port, clientOptions, TestContext.Current.CancellationToken);
+            var acceptTask = listener.AcceptAsync(TestContext.Current.CancellationToken);
 
             await using TcpTransport clientTransport = await connectTask.ConfigureAwait(false);
             await using ITransport serverTransport = await acceptTask.ConfigureAwait(false);
@@ -523,9 +505,9 @@ public sealed class TcpTransportTlsTests
             new IPEndPoint(IPAddress.Loopback, 0),
             new SslServerAuthenticationOptions { ServerCertificate = serverCertificate });
 
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
-        Task<ITransport> acceptTask = listener.AcceptAsync();
+        Task<ITransport> acceptTask = listener.AcceptAsync(TestContext.Current.CancellationToken);
 
         await listener.DisposeAsync().ConfigureAwait(false);
 
@@ -536,17 +518,17 @@ public sealed class TcpTransportTlsTests
     /// A cleartext transport reports itself as unencrypted, so a deployment can assert that it really is
     /// running TLS.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task IsEncrypted_CleartextTransport_ReturnsFalse()
     {
         var listener = new TcpTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
         {
-            var connectTask = TcpTransport.ConnectAsync("127.0.0.1", port);
-            var acceptTask = listener.AcceptAsync();
+            var connectTask = TcpTransport.ConnectAsync("127.0.0.1", port, TestContext.Current.CancellationToken);
+            var acceptTask = listener.AcceptAsync(TestContext.Current.CancellationToken);
 
             await using TcpTransport clientTransport = await connectTask.ConfigureAwait(false);
             await using ITransport serverTransport = await acceptTask.ConfigureAwait(false);

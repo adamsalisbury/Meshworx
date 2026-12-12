@@ -31,7 +31,7 @@ public sealed class MeshClientSessionResumptionTests
     {
         var harness = new ResumptionHarness(issuedToken: IssuedToken);
 
-        await harness.Client.ConnectAsync(harness.Transport.Object, "Worker");
+        await harness.Client.ConnectAsync(harness.Transport.Object, "Worker", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(harness.Client.IsConnected);
         Assert.False(harness.Client.SessionResumed);
@@ -50,15 +50,15 @@ public sealed class MeshClientSessionResumptionTests
         var client = new MeshClient(new Mock<ILogger<MeshClient>>().Object);
         var first = new ResumptionHarness(issuedToken: IssuedToken, client: client);
 
-        await client.ConnectAsync(first.Transport.Object, "Worker");
+        await client.ConnectAsync(first.Transport.Object, "Worker", cancellationToken: TestContext.Current.CancellationToken);
         Guid firstId = client.Id;
-        await client.DisconnectAsync();
+        await client.DisconnectAsync(TestContext.Current.CancellationToken);
 
         Guid resumedId = firstId;
         var second = new ResumptionHarness(
             issuedToken: IssuedToken, client: client, resumeReply: ResumeReply.Accept(resumedId, RenewedToken));
 
-        await client.ConnectAsync(second.Transport.Object, "Worker");
+        await client.ConnectAsync(second.Transport.Object, "Worker", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal([IssuedToken], second.ResumeAttempts);
         Assert.Equal(resumedId, client.Id);
@@ -77,13 +77,13 @@ public sealed class MeshClientSessionResumptionTests
         var client = new MeshClient(new Mock<ILogger<MeshClient>>().Object);
         var first = new ResumptionHarness(issuedToken: IssuedToken, client: client);
 
-        await client.ConnectAsync(first.Transport.Object, "Worker");
-        await client.DisconnectAsync();
+        await client.ConnectAsync(first.Transport.Object, "Worker", cancellationToken: TestContext.Current.CancellationToken);
+        await client.DisconnectAsync(TestContext.Current.CancellationToken);
 
         var second = new ResumptionHarness(
             issuedToken: IssuedToken, client: client, resumeReply: ResumeReply.Refuse());
 
-        await client.ConnectAsync(second.Transport.Object, "Worker");
+        await client.ConnectAsync(second.Transport.Object, "Worker", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Single(second.ResumeAttempts);
         Assert.True(client.IsConnected);
@@ -104,11 +104,11 @@ public sealed class MeshClientSessionResumptionTests
         var client = new MeshClient(new Mock<ILogger<MeshClient>>().Object);
         var first = new ResumptionHarness(issuedToken: IssuedToken, client: client);
 
-        await client.ConnectAsync(first.Transport.Object, "Worker");
-        await client.DisconnectAsync();
+        await client.ConnectAsync(first.Transport.Object, "Worker", cancellationToken: TestContext.Current.CancellationToken);
+        await client.DisconnectAsync(TestContext.Current.CancellationToken);
 
         var second = new ResumptionHarness(issuedToken: IssuedToken, client: client);
-        await client.ConnectAsync(second.Transport.Object, "SomebodyElse");
+        await client.ConnectAsync(second.Transport.Object, "SomebodyElse", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Empty(second.ResumeAttempts);
 
@@ -125,11 +125,11 @@ public sealed class MeshClientSessionResumptionTests
         var client = new MeshClient(new Mock<ILogger<MeshClient>>().Object);
         var first = new ResumptionHarness(issuedToken: null, client: client);
 
-        await client.ConnectAsync(first.Transport.Object, "Worker");
-        await client.DisconnectAsync();
+        await client.ConnectAsync(first.Transport.Object, "Worker", cancellationToken: TestContext.Current.CancellationToken);
+        await client.DisconnectAsync(TestContext.Current.CancellationToken);
 
         var second = new ResumptionHarness(issuedToken: null, client: client);
-        await client.ConnectAsync(second.Transport.Object, "Worker");
+        await client.ConnectAsync(second.Transport.Object, "Worker", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Empty(second.ResumeAttempts);
         Assert.False(client.SessionResumed);
@@ -147,11 +147,11 @@ public sealed class MeshClientSessionResumptionTests
         var client = new MeshClient(new Mock<ILogger<MeshClient>>().Object);
         var first = new ResumptionHarness(issuedToken: IssuedToken, client: client, negotiatedVersion: 0x05);
 
-        await client.ConnectAsync(first.Transport.Object, "Worker");
-        await client.DisconnectAsync();
+        await client.ConnectAsync(first.Transport.Object, "Worker", cancellationToken: TestContext.Current.CancellationToken);
+        await client.DisconnectAsync(TestContext.Current.CancellationToken);
 
         var second = new ResumptionHarness(issuedToken: IssuedToken, client: client, negotiatedVersion: 0x05);
-        await client.ConnectAsync(second.Transport.Object, "Worker");
+        await client.ConnectAsync(second.Transport.Object, "Worker", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Empty(second.ResumeAttempts);
 
@@ -168,8 +168,8 @@ public sealed class MeshClientSessionResumptionTests
         var client = new MeshClient(new Mock<ILogger<MeshClient>>().Object);
         var first = new ResumptionHarness(issuedToken: IssuedToken, client: client);
 
-        await client.ConnectAsync(first.Transport.Object, "Worker");
-        await client.DisconnectAsync();
+        await client.ConnectAsync(first.Transport.Object, "Worker", cancellationToken: TestContext.Current.CancellationToken);
+        await client.DisconnectAsync(TestContext.Current.CancellationToken);
 
         // Nothing left over from before the drop — the resumed membership must come entirely from the
         // reply, not from anything CleanUpAsync failed to clear.
@@ -180,7 +180,7 @@ public sealed class MeshClientSessionResumptionTests
             client: client,
             resumeReply: ResumeReply.Accept(Guid.NewGuid(), RenewedToken, ["news", "alerts"]));
 
-        await client.ConnectAsync(second.Transport.Object, "Worker");
+        await client.ConnectAsync(second.Transport.Object, "Worker", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(client.SessionResumed);
         Assert.Equal(["alerts", "news"], client.JoinedGroups.Order(StringComparer.Ordinal));
@@ -199,15 +199,15 @@ public sealed class MeshClientSessionResumptionTests
         var client = new MeshClient(new Mock<ILogger<MeshClient>>().Object);
         var first = new ResumptionHarness(issuedToken: IssuedToken, client: client);
 
-        await client.ConnectAsync(first.Transport.Object, "Worker");
-        await client.DisconnectAsync();
+        await client.ConnectAsync(first.Transport.Object, "Worker", cancellationToken: TestContext.Current.CancellationToken);
+        await client.DisconnectAsync(TestContext.Current.CancellationToken);
 
         var second = new ResumptionHarness(
             issuedToken: IssuedToken,
             client: client,
             resumeReply: ResumeReply.Accept(Guid.NewGuid(), RenewedToken, []));
 
-        await client.ConnectAsync(second.Transport.Object, "Worker");
+        await client.ConnectAsync(second.Transport.Object, "Worker", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(client.SessionResumed);
         Assert.Empty(client.JoinedGroups);
@@ -227,8 +227,8 @@ public sealed class MeshClientSessionResumptionTests
         var client = new MeshClient(new Mock<ILogger<MeshClient>>().Object);
         var first = new ResumptionHarness(issuedToken: IssuedToken, client: client);
 
-        await client.ConnectAsync(first.Transport.Object, "Worker");
-        await client.DisconnectAsync();
+        await client.ConnectAsync(first.Transport.Object, "Worker", cancellationToken: TestContext.Current.CancellationToken);
+        await client.DisconnectAsync(TestContext.Current.CancellationToken);
 
         // A well-formed SessionResumed reply — id, token length, token — followed by a group block that
         // claims two entries but supplies only one, and that one truncated before its own name bytes end.
@@ -247,7 +247,7 @@ public sealed class MeshClientSessionResumptionTests
 
         var second = new ResumptionHarness(issuedToken: IssuedToken, client: client, rawResumeReply: truncated);
 
-        await client.ConnectAsync(second.Transport.Object, "Worker");
+        await client.ConnectAsync(second.Transport.Object, "Worker", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(client.SessionResumed);
         Assert.Empty(client.JoinedGroups);
@@ -266,8 +266,8 @@ public sealed class MeshClientSessionResumptionTests
         var client = new MeshClient(new Mock<ILogger<MeshClient>>().Object);
         var first = new ResumptionHarness(issuedToken: IssuedToken, client: client, negotiatedVersion: 0x06);
 
-        await client.ConnectAsync(first.Transport.Object, "Worker");
-        await client.DisconnectAsync();
+        await client.ConnectAsync(first.Transport.Object, "Worker", cancellationToken: TestContext.Current.CancellationToken);
+        await client.DisconnectAsync(TestContext.Current.CancellationToken);
 
         var second = new ResumptionHarness(
             issuedToken: IssuedToken,
@@ -275,7 +275,7 @@ public sealed class MeshClientSessionResumptionTests
             resumeReply: ResumeReply.Accept(Guid.NewGuid(), RenewedToken, groups: null),
             negotiatedVersion: 0x06);
 
-        await client.ConnectAsync(second.Transport.Object, "Worker");
+        await client.ConnectAsync(second.Transport.Object, "Worker", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(client.SessionResumed);
         Assert.Empty(client.JoinedGroups);

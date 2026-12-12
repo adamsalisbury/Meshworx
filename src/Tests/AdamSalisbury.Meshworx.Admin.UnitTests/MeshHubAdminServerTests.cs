@@ -24,21 +24,24 @@ public sealed class MeshHubAdminServerTests : IAsyncLifetime, IDisposable
     private readonly HttpClient _httpClient = new();
     private readonly List<IAsyncDisposable> _disposables = [];
 
-    // xUnit only awaits IAsyncLifetime.DisposeAsync between tests, not a bare IAsyncDisposable — without
-    // this, every test's hub, admin server and clients would leak past that test's own lifetime, since
-    // nothing would ever actually call their teardown. IDisposable.Dispose is implemented alongside it
-    // purely to own _httpClient (CA1001), and is never relied upon by itself.
-    public Task InitializeAsync()
+    // xUnit awaits IAsyncLifetime.DisposeAsync after each test — without it, every test's hub, admin server
+    // and clients would leak past that test's own lifetime, since nothing would ever call their teardown.
+    // When a test class is both IAsyncDisposable and IDisposable, xUnit v3 calls only DisposeAsync, so
+    // DisposeAsync hands over to Dispose for _httpClient. IDisposable is kept to declare that ownership
+    // (CA1001).
+    public ValueTask InitializeAsync()
     {
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         foreach (IAsyncDisposable disposable in _disposables)
         {
             await disposable.DisposeAsync();
         }
+
+        Dispose();
     }
 
     public void Dispose()
@@ -97,20 +100,20 @@ public sealed class MeshHubAdminServerTests : IAsyncLifetime, IDisposable
             await StartHubWithAdminServerAsync();
 
         MeshClient alice = await ConnectClientAsync(listener, "Alice");
-        await alice.JoinGroupAsync("team");
-        await alice.GetClientIdByNameAsync("Alice"); // barrier: join applied
+        await alice.JoinGroupAsync("team", TestContext.Current.CancellationToken);
+        await alice.GetClientIdByNameAsync("Alice", TestContext.Current.CancellationToken); // barrier: join applied
 
-        using HttpResponseMessage response = await _httpClient.GetAsync(new Uri(baseAddress, "clients"));
+        using HttpResponseMessage response = await _httpClient.GetAsync(new Uri(baseAddress, "clients"), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var clients = JsonSerializer.Deserialize<List<ConnectedClientInfo>>(
-            await response.Content.ReadAsStringAsync(), SerializerOptions);
+            await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), SerializerOptions);
 
         ConnectedClientInfo aliceInfo = Assert.Single(clients!, c => c.Id == alice.Id);
         Assert.Equal("Alice", aliceInfo.Name);
         Assert.Equal(["team"], aliceInfo.Groups);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -123,19 +126,19 @@ public sealed class MeshHubAdminServerTests : IAsyncLifetime, IDisposable
             await StartHubWithAdminServerAsync();
 
         MeshClient alice = await ConnectClientAsync(listener, "Alice");
-        await alice.JoinGroupAsync("team");
-        await alice.GetClientIdByNameAsync("Alice"); // barrier
+        await alice.JoinGroupAsync("team", TestContext.Current.CancellationToken);
+        await alice.GetClientIdByNameAsync("Alice", TestContext.Current.CancellationToken); // barrier
 
-        using HttpResponseMessage response = await _httpClient.GetAsync(new Uri(baseAddress, "groups"));
+        using HttpResponseMessage response = await _httpClient.GetAsync(new Uri(baseAddress, "groups"), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var groups = JsonSerializer.Deserialize<List<GroupInfo>>(
-            await response.Content.ReadAsStringAsync(), SerializerOptions);
+            await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), SerializerOptions);
 
         GroupInfo team = Assert.Single(groups!, g => g.Name == "team");
         Assert.Equal([alice.Id], team.MemberIds);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -148,19 +151,19 @@ public sealed class MeshHubAdminServerTests : IAsyncLifetime, IDisposable
             await StartHubWithAdminServerAsync();
 
         MeshClient alice = await ConnectClientAsync(listener, "Alice");
-        await alice.SubscribeAsync("orders.#");
-        await alice.GetClientIdByNameAsync("Alice"); // barrier
+        await alice.SubscribeAsync("orders.#", TestContext.Current.CancellationToken);
+        await alice.GetClientIdByNameAsync("Alice", TestContext.Current.CancellationToken); // barrier
 
-        using HttpResponseMessage response = await _httpClient.GetAsync(new Uri(baseAddress, "topics"));
+        using HttpResponseMessage response = await _httpClient.GetAsync(new Uri(baseAddress, "topics"), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var topics = JsonSerializer.Deserialize<List<TopicSubscriptionInfo>>(
-            await response.Content.ReadAsStringAsync(), SerializerOptions);
+            await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), SerializerOptions);
 
         TopicSubscriptionInfo orders = Assert.Single(topics!, t => t.Pattern == "orders.#");
         Assert.Equal([alice.Id], orders.SubscriberIds);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -191,18 +194,17 @@ public sealed class MeshHubAdminServerTests : IAsyncLifetime, IDisposable
 
         using var requestBody = new StringContent(
             """{"reason":"kicked via admin API"}""", Encoding.UTF8, "application/json");
-        using HttpResponseMessage response = await _httpClient.PostAsync(
-            new Uri(baseAddress, $"clients/{targetId}/disconnect"), requestBody);
+        using HttpResponseMessage response = await _httpClient.PostAsync(new Uri(baseAddress, $"clients/{targetId}/disconnect"), requestBody, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = JsonSerializer.Deserialize<DisconnectClientResponse>(
-            await response.Content.ReadAsStringAsync(), SerializerOptions);
+            await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), SerializerOptions);
         Assert.True(body!.Disconnected);
 
-        ClientConnectionEventArgs disconnected = await disconnectedTcs.Task.WaitAsync(WaitTimeout);
+        ClientConnectionEventArgs disconnected = await disconnectedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal("kicked via admin API", disconnected.Reason);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -230,15 +232,14 @@ public sealed class MeshHubAdminServerTests : IAsyncLifetime, IDisposable
             }
         };
 
-        using HttpResponseMessage response = await _httpClient.PostAsync(
-            new Uri(baseAddress, $"clients/{targetId}/disconnect"), content: null);
+        using HttpResponseMessage response = await _httpClient.PostAsync(new Uri(baseAddress, $"clients/{targetId}/disconnect"), content: null, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        ClientConnectionEventArgs disconnected = await disconnectedTcs.Task.WaitAsync(WaitTimeout);
+        ClientConnectionEventArgs disconnected = await disconnectedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Null(disconnected.Reason);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -249,12 +250,11 @@ public sealed class MeshHubAdminServerTests : IAsyncLifetime, IDisposable
     {
         (MeshHub hub, _, Uri baseAddress) = await StartHubWithAdminServerAsync();
 
-        using HttpResponseMessage response = await _httpClient.PostAsync(
-            new Uri(baseAddress, $"clients/{Guid.NewGuid()}/disconnect"), content: null);
+        using HttpResponseMessage response = await _httpClient.PostAsync(new Uri(baseAddress, $"clients/{Guid.NewGuid()}/disconnect"), content: null, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -267,11 +267,11 @@ public sealed class MeshHubAdminServerTests : IAsyncLifetime, IDisposable
         (MeshHub hub, _, Uri baseAddress) =
             await StartHubWithAdminServerAsync((_, _) => ValueTask.FromResult(false));
 
-        using HttpResponseMessage response = await _httpClient.GetAsync(new Uri(baseAddress, "clients"));
+        using HttpResponseMessage response = await _httpClient.GetAsync(new Uri(baseAddress, "clients"), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -291,15 +291,15 @@ public sealed class MeshHubAdminServerTests : IAsyncLifetime, IDisposable
 
         using var authorisedRequest = new HttpRequestMessage(HttpMethod.Get, new Uri(baseAddress, "clients"));
         authorisedRequest.Headers.Add("Authorization", $"Bearer {expectedToken}");
-        using HttpResponseMessage authorisedResponse = await _httpClient.SendAsync(authorisedRequest);
+        using HttpResponseMessage authorisedResponse = await _httpClient.SendAsync(authorisedRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, authorisedResponse.StatusCode);
 
         using var wrongTokenRequest = new HttpRequestMessage(HttpMethod.Get, new Uri(baseAddress, "clients"));
         wrongTokenRequest.Headers.Add("Authorization", "Bearer wrong-token");
-        using HttpResponseMessage wrongTokenResponse = await _httpClient.SendAsync(wrongTokenRequest);
+        using HttpResponseMessage wrongTokenResponse = await _httpClient.SendAsync(wrongTokenRequest, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, wrongTokenResponse.StatusCode);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -311,11 +311,11 @@ public sealed class MeshHubAdminServerTests : IAsyncLifetime, IDisposable
     {
         (MeshHub hub, _, Uri baseAddress) = await StartHubWithAdminServerAsync();
 
-        using HttpResponseMessage response = await _httpClient.GetAsync(new Uri(baseAddress, "nonexistent"));
+        using HttpResponseMessage response = await _httpClient.GetAsync(new Uri(baseAddress, "nonexistent"), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>

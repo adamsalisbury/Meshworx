@@ -11,13 +11,13 @@ public sealed class TcpTransportListenerTests
     /// <summary>
     /// When StartAsync is called on a listener that is already running, an InvalidOperationException is thrown.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task StartAsync_AlreadyRunning_ThrowsInvalidOperationException()
     {
         var listener = new TcpTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => listener.StartAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => listener.StartAsync(TestContext.Current.CancellationToken));
 
         await listener.DisposeAsync().ConfigureAwait(false);
     }
@@ -25,12 +25,12 @@ public sealed class TcpTransportListenerTests
     /// <summary>
     /// When AcceptAsync is called before the listener has been started, an InvalidOperationException is thrown.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AcceptAsync_NotStarted_ThrowsInvalidOperationException()
     {
         var listener = new TcpTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => listener.AcceptAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => listener.AcceptAsync(TestContext.Current.CancellationToken));
 
         await listener.DisposeAsync().ConfigureAwait(false);
     }
@@ -40,30 +40,30 @@ public sealed class TcpTransportListenerTests
     /// reports the disposal rather than claiming the listener was never started — an accept loop stops on
     /// the former and retries the latter for ever.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task DisposeAsync_AfterStart_AcceptAsyncThrowsObjectDisposedException()
     {
         var listener = new TcpTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
 
         await listener.DisposeAsync();
 
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync());
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>
     /// A disposed listener stays disposed. Restarting one would bind a fresh socket onto an object that is
     /// being torn down, leaving a running listener behind that nothing owns and no longer tracks.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task StartAsync_AfterDispose_ThrowsObjectDisposedException()
     {
         var listener = new TcpTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         await listener.DisposeAsync().ConfigureAwait(false);
 
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.StartAsync());
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.StartAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -75,9 +75,9 @@ public sealed class TcpTransportListenerTests
     public async Task DisposeAsync_CleartextListenerWithPendingAccept_AcceptThrowsObjectDisposedException()
     {
         var listener = new TcpTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
-        Task<ITransport> acceptTask = listener.AcceptAsync();
+        Task<ITransport> acceptTask = listener.AcceptAsync(TestContext.Current.CancellationToken);
 
         await listener.DisposeAsync().ConfigureAwait(false);
 
@@ -100,7 +100,12 @@ public sealed class TcpTransportListenerTests
     {
         var pendingAccept = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
         pendingAccept.Start();
+        // This test pins down what the framework itself throws, so it calls the same token-less overloads it
+        // always has. Passing the test's token (xUnit1051) would switch to a different overload, which
+        // returns ValueTask, and change what is being asserted.
+#pragma warning disable xUnit1051
         Task<System.Net.Sockets.TcpClient> pending = pendingAccept.AcceptTcpClientAsync();
+#pragma warning restore xUnit1051
         pendingAccept.Stop();
 
         Exception? whilePending = await Record.ExceptionAsync(() => pending).ConfigureAwait(false);
@@ -113,7 +118,9 @@ public sealed class TcpTransportListenerTests
         stopped.Start();
         stopped.Stop();
 
+#pragma warning disable xUnit1051
         Exception? afterStop = await Record.ExceptionAsync(() => stopped.AcceptTcpClientAsync())
+#pragma warning restore xUnit1051
             .ConfigureAwait(false);
         Assert.NotNull(afterStop);
         Assert.True(
@@ -140,21 +147,21 @@ public sealed class TcpTransportListenerTests
         for (int attempt = 0; attempt < attempts; attempt++)
         {
             var listener = new TcpTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-            await listener.StartAsync().ConfigureAwait(false);
+            await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
             using var released = new SemaphoreSlim(0, 2);
 
             Task<Exception?> acceptTask = Task.Run<Exception?>(async () =>
             {
                 await released.WaitAsync().ConfigureAwait(false);
-                return await Record.ExceptionAsync(() => listener.AcceptAsync()).ConfigureAwait(false);
+                return await Record.ExceptionAsync(() => listener.AcceptAsync(TestContext.Current.CancellationToken)).ConfigureAwait(false);
             });
 
             Task disposeTask = Task.Run(async () =>
             {
                 await released.WaitAsync().ConfigureAwait(false);
                 await listener.DisposeAsync().ConfigureAwait(false);
-            });
+            }, TestContext.Current.CancellationToken);
 
             released.Release(2);
 
@@ -183,7 +190,7 @@ public sealed class TcpTransportListenerTests
         const int disposers = 8;
 
         var listener = new TcpTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         using var start = new SemaphoreSlim(0, disposers);
         var disposals = new Task[disposers];
@@ -194,7 +201,7 @@ public sealed class TcpTransportListenerTests
             {
                 await start.WaitAsync().ConfigureAwait(false);
                 await listener.DisposeAsync().ConfigureAwait(false);
-            });
+            }, TestContext.Current.CancellationToken);
         }
 
         start.Release(disposers);
@@ -203,7 +210,7 @@ public sealed class TcpTransportListenerTests
 
         // Every disposer has returned, so the teardown is complete for all of them, not just the one that
         // performed it.
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync());
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -226,13 +233,13 @@ public sealed class TcpTransportListenerTests
             // assertion rather than expiring, which says nothing about why.
             tlsHandshakeTimeout: TimeSpan.FromSeconds(2));
 
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         // A peer that connects and then says nothing leaves a handshake in flight for the teardown to
         // unwind, so the disposers overlap on real work rather than on an idle listener.
         using var silent = new System.Net.Sockets.TcpClient();
-        await silent.ConnectAsync(IPAddress.Loopback, port).ConfigureAwait(false);
+        await silent.ConnectAsync(IPAddress.Loopback, port, TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         using var start = new SemaphoreSlim(0, disposers);
         var disposals = new Task[disposers];
@@ -243,25 +250,25 @@ public sealed class TcpTransportListenerTests
             {
                 await start.WaitAsync().ConfigureAwait(false);
                 await listener.DisposeAsync().ConfigureAwait(false);
-            });
+            }, TestContext.Current.CancellationToken);
         }
 
         start.Release(disposers);
 
         await Task.WhenAll(disposals).ConfigureAwait(false);
 
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync());
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>
     /// Disposing twice in sequence is a no-op the second time, so a caller that disposes a listener it
     /// also owns through a using block is not punished for it.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task DisposeAsync_CalledTwice_DoesNotThrow()
     {
         var listener = new TcpTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         await listener.DisposeAsync().ConfigureAwait(false);
         await listener.DisposeAsync().ConfigureAwait(false);
@@ -270,14 +277,14 @@ public sealed class TcpTransportListenerTests
     /// <summary>
     /// A listener that was never started can still be disposed, and reports itself as disposed afterwards.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task DisposeAsync_NeverStarted_DoesNotThrowAndBlocksLaterUse()
     {
         var listener = new TcpTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
 
         await listener.DisposeAsync().ConfigureAwait(false);
 
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.StartAsync());
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync());
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.StartAsync(TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync(TestContext.Current.CancellationToken));
     }
 }

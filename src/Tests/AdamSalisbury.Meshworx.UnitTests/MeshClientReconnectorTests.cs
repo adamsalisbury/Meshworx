@@ -35,7 +35,7 @@ public sealed class MeshClientReconnectorTests
     /// <summary>
     /// When the reconnector is constructed with a null client, an ArgumentNullException is thrown.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task Constructor_NullClient_Throws()
     {
         await Task.CompletedTask;
@@ -46,7 +46,7 @@ public sealed class MeshClientReconnectorTests
     /// <summary>
     /// When the reconnector is constructed with an empty client name, an ArgumentException is thrown.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task Constructor_EmptyName_Throws()
     {
         await using var client = CreateClient();
@@ -58,7 +58,7 @@ public sealed class MeshClientReconnectorTests
     /// The TCP transport-factory idiom shown in the README compiles and is accepted by the constructor.
     /// The factory is never invoked here (StartAsync is not called), so no real connection is attempted.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task Constructor_AcceptsTcpTransportFactoryFromDocumentation()
     {
         await using var client = CreateClient();
@@ -85,7 +85,7 @@ public sealed class MeshClientReconnectorTests
             new SslServerAuthenticationOptions { ServerCertificate = hubCertificate });
 
         await using var hub = CreateHub(listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         var tlsOptions = new SslClientAuthenticationOptions
@@ -105,13 +105,13 @@ public sealed class MeshClientReconnectorTests
                 return established;
             });
 
-        await reconnector.StartAsync();
+        await reconnector.StartAsync(TestContext.Current.CancellationToken);
 
         Assert.True(client.IsConnected);
         Assert.True(hub.IsClientRegistered(client.Id));
         Assert.True(established!.IsEncrypted);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -181,14 +181,14 @@ public sealed class MeshClientReconnectorTests
             }
         }
 
-        await reconnector.StartAsync();
+        await reconnector.StartAsync(TestContext.Current.CancellationToken);
 
         Volatile.Write(ref connectedHolder[0], false);
         client.Raise(
             c => c.Disconnected += null,
             new DisconnectedEventArgs { Reason = DisconnectReason.ConnectionLost });
 
-        Exception contained = await containedTcs.Task.WaitAsync(WaitTimeout);
+        Exception contained = await containedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.IsType<IOException>(contained);
 
         // The loop is unharmed by the handler's work having faulted: a further drop still reconnects and
@@ -202,7 +202,7 @@ public sealed class MeshClientReconnectorTests
             c => c.Disconnected += null,
             new DisconnectedEventArgs { Reason = DisconnectReason.ConnectionLost });
 
-        await reconnectedAgainTcs.Task.WaitAsync(WaitTimeout);
+        await reconnectedAgainTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
     }
 
     // StartAsync
@@ -215,18 +215,18 @@ public sealed class MeshClientReconnectorTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = CreateHub(listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         await using var client = CreateClient();
         await using var reconnector = new MeshClientReconnector(
             client, "Alice", _ => Task.FromResult<ITransport>(listener.Connect()));
 
-        await reconnector.StartAsync();
+        await reconnector.StartAsync(TestContext.Current.CancellationToken);
 
         Assert.True(client.IsConnected);
         Assert.True(hub.IsClientRegistered(client.Id));
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -238,7 +238,7 @@ public sealed class MeshClientReconnectorTests
     {
         // A started listener with no hub behind it accepts the connection but never answers registration.
         var listener = new InMemoryTransportListener();
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
 
         await using var client = CreateClient();
         await using var reconnector = new MeshClientReconnector(
@@ -247,7 +247,7 @@ public sealed class MeshClientReconnectorTests
             _ => Task.FromResult<ITransport>(listener.Connect()),
             connectTimeout: TimeSpan.FromMilliseconds(200));
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reconnector.StartAsync());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reconnector.StartAsync(TestContext.Current.CancellationToken));
         Assert.False(client.IsConnected);
 
         await listener.DisposeAsync();
@@ -262,7 +262,7 @@ public sealed class MeshClientReconnectorTests
     {
         // First target: a started listener with no hub, so the initial attempt times out.
         var deadListener = new InMemoryTransportListener();
-        await deadListener.StartAsync();
+        await deadListener.StartAsync(TestContext.Current.CancellationToken);
         var listenerHolder = new[] { deadListener };
 
         await using var client = CreateClient();
@@ -272,21 +272,21 @@ public sealed class MeshClientReconnectorTests
             _ => Task.FromResult<ITransport>(Volatile.Read(ref listenerHolder[0]).Connect()),
             connectTimeout: TimeSpan.FromMilliseconds(200));
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reconnector.StartAsync());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reconnector.StartAsync(TestContext.Current.CancellationToken));
         Assert.False(client.IsConnected);
 
         // Point the factory at a live hub and retry.
         var liveListener = new InMemoryTransportListener();
         await using var hub = CreateHub(liveListener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
         Volatile.Write(ref listenerHolder[0], liveListener);
 
-        await reconnector.StartAsync();
+        await reconnector.StartAsync(TestContext.Current.CancellationToken);
 
         Assert.True(client.IsConnected);
         Assert.True(hub.IsClientRegistered(client.Id));
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -344,9 +344,9 @@ public sealed class MeshClientReconnectorTests
         var reconnectedTcs = new TaskCompletionSource();
         reconnector.Reconnected += (_, _) => reconnectedTcs.TrySetResult();
 
-        await reconnector.StartAsync();
+        await reconnector.StartAsync(TestContext.Current.CancellationToken);
 
-        await reconnectedTcs.Task.WaitAsync(WaitTimeout);
+        await reconnectedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         Assert.True(client.Object.IsConnected);
         Assert.Equal(2, Volatile.Read(ref connectAttempts));
@@ -389,11 +389,11 @@ public sealed class MeshClientReconnectorTests
         int reconnectedCount = 0;
         reconnector.Reconnected += (_, _) => Interlocked.Increment(ref reconnectedCount);
 
-        await reconnector.StartAsync();
+        await reconnector.StartAsync(TestContext.Current.CancellationToken);
 
         // A negative assertion needs settling time: a spurious signal queued by StartAsync would be
         // picked up by the reconnect loop well within this window, given the 10 ms retry delay.
-        await Task.Delay(TimeSpan.FromMilliseconds(400));
+        await Task.Delay(TimeSpan.FromMilliseconds(400), TestContext.Current.CancellationToken);
 
         Assert.Equal(1, Volatile.Read(ref connectAttempts));
         Assert.Equal(0, Volatile.Read(ref reconnectedCount));
@@ -467,13 +467,13 @@ public sealed class MeshClientReconnectorTests
 
         // The first connect returns with the drop already in flight: the client reports itself
         // disconnected, but has not yet raised the event.
-        await reconnector.StartAsync();
+        await reconnector.StartAsync(TestContext.Current.CancellationToken);
 
-        await reconnectedTcs.Task.WaitAsync(WaitTimeout);
+        await reconnectedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         // Settling time: an unsatisfiable reconnect would keep attempting every 10 ms, so a stuck loop
         // shows up here as an attempt count well past two.
-        await Task.Delay(TimeSpan.FromMilliseconds(400));
+        await Task.Delay(TimeSpan.FromMilliseconds(400), TestContext.Current.CancellationToken);
 
         Assert.True(client.Object.IsConnected);
         Assert.Equal(2, Volatile.Read(ref connectAttempts));
@@ -530,14 +530,14 @@ public sealed class MeshClientReconnectorTests
         var reconnectedTcs = new TaskCompletionSource();
         reconnector.Reconnected += (_, _) => reconnectedTcs.TrySetResult();
 
-        await reconnector.StartAsync();
+        await reconnector.StartAsync(TestContext.Current.CancellationToken);
 
         Volatile.Write(ref connectedHolder[0], false);
         client.Raise(
             c => c.Disconnected += null,
             new DisconnectedEventArgs { Reason = DisconnectReason.ConnectionLost });
 
-        await reconnectedTcs.Task.WaitAsync(WaitTimeout);
+        await reconnectedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         // Three transports were built: the initial connect, the refused attempt, and the retry that
         // succeeded. Only the refused one went unadopted, so only it should have been disposed.
@@ -559,7 +559,7 @@ public sealed class MeshClientReconnectorTests
     {
         var firstListener = new InMemoryTransportListener();
         var firstHub = CreateHub(firstListener);
-        await firstHub.StartAsync();
+        await firstHub.StartAsync(TestContext.Current.CancellationToken);
 
         // The factory targets whichever listener the single-element holder points at.
         var listenerHolder = new[] { firstListener };
@@ -575,25 +575,25 @@ public sealed class MeshClientReconnectorTests
         var reconnectedTcs = new TaskCompletionSource();
         reconnector.Reconnected += (_, _) => reconnectedTcs.TrySetResult();
 
-        await reconnector.StartAsync();
+        await reconnector.StartAsync(TestContext.Current.CancellationToken);
         Assert.True(client.IsConnected);
 
         // Stand up a replacement hub and point the factory at it before dropping the first connection.
         var secondListener = new InMemoryTransportListener();
         await using var secondHub = CreateHub(secondListener);
-        await secondHub.StartAsync();
+        await secondHub.StartAsync(TestContext.Current.CancellationToken);
         Volatile.Write(ref listenerHolder[0], secondListener);
 
         // Dropping the first hub disconnects the client, triggering reconnection to the second hub.
-        await firstHub.StopAsync();
+        await firstHub.StopAsync(TestContext.Current.CancellationToken);
         await firstHub.DisposeAsync();
 
-        await reconnectedTcs.Task.WaitAsync(WaitTimeout);
+        await reconnectedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         Assert.True(client.IsConnected);
         Assert.True(secondHub.IsClientRegistered(client.Id));
 
-        await secondHub.StopAsync();
+        await secondHub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -605,7 +605,7 @@ public sealed class MeshClientReconnectorTests
     {
         var firstListener = new InMemoryTransportListener();
         var firstHub = CreateHub(firstListener);
-        await firstHub.StartAsync();
+        await firstHub.StartAsync(TestContext.Current.CancellationToken);
         var listenerHolder = new[] { firstListener };
 
         await using var aliceClient = CreateClient();
@@ -623,31 +623,31 @@ public sealed class MeshClientReconnectorTests
 
         var reconnectedTcs = new TaskCompletionSource();
         reconnector.Reconnected += (_, _) => reconnectedTcs.TrySetResult();
-        await reconnector.StartAsync();
+        await reconnector.StartAsync(TestContext.Current.CancellationToken);
 
         // Move to a replacement hub and force a reconnect.
         var secondListener = new InMemoryTransportListener();
         await using var secondHub = CreateHub(secondListener);
-        await secondHub.StartAsync();
+        await secondHub.StartAsync(TestContext.Current.CancellationToken);
         Volatile.Write(ref listenerHolder[0], secondListener);
-        await firstHub.StopAsync();
+        await firstHub.StopAsync(TestContext.Current.CancellationToken);
         await firstHub.DisposeAsync();
-        await reconnectedTcs.Task.WaitAsync(WaitTimeout);
+        await reconnectedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         // A new sender on the replacement hub looks Alice up and sends her a message.
         await using var bob = CreateClient();
-        await bob.ConnectAsync(secondListener.Connect(), "Bob");
-        Guid? aliceId = await bob.GetClientIdByNameAsync("Alice");
+        await bob.ConnectAsync(secondListener.Connect(), "Bob", cancellationToken: TestContext.Current.CancellationToken);
+        Guid? aliceId = await bob.GetClientIdByNameAsync("Alice", TestContext.Current.CancellationToken);
         Assert.Equal(aliceClient.Id, aliceId);
 
         byte[] payload = Encoding.UTF8.GetBytes("hi after reconnect");
-        await bob.SendAsync(aliceId!.Value, payload);
+        await bob.SendAsync(aliceId!.Value, payload, TestContext.Current.CancellationToken);
 
-        MessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout);
+        MessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(bob.Id, received.SenderId);
         Assert.Equal(payload, received.Data.ToArray());
 
-        await secondHub.StopAsync();
+        await secondHub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     // Group membership restoration
@@ -661,7 +661,7 @@ public sealed class MeshClientReconnectorTests
     {
         var firstListener = new InMemoryTransportListener();
         var firstHub = CreateHub(firstListener);
-        await firstHub.StartAsync();
+        await firstHub.StartAsync(TestContext.Current.CancellationToken);
         var listenerHolder = new[] { firstListener };
 
         await using var aliceClient = CreateClient();
@@ -679,37 +679,42 @@ public sealed class MeshClientReconnectorTests
 
         var reconnectedTcs = new TaskCompletionSource();
         reconnector.Reconnected += (_, _) => reconnectedTcs.TrySetResult();
-        await reconnector.StartAsync();
+        await reconnector.StartAsync(TestContext.Current.CancellationToken);
 
         // Alice joins a group on the first hub, then the connection is moved to a replacement hub.
-        await aliceClient.JoinGroupAsync("news");
+        await aliceClient.JoinGroupAsync("news", TestContext.Current.CancellationToken);
 
         var secondListener = new InMemoryTransportListener();
         await using var secondHub = CreateHub(secondListener);
-        await secondHub.StartAsync();
+        await secondHub.StartAsync(TestContext.Current.CancellationToken);
         Volatile.Write(ref listenerHolder[0], secondListener);
-        await firstHub.StopAsync();
+        await firstHub.StopAsync(TestContext.Current.CancellationToken);
         await firstHub.DisposeAsync();
-        await reconnectedTcs.Task.WaitAsync(WaitTimeout);
+        await reconnectedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         // The reconnector should have re-joined "news" on the replacement hub before raising Reconnected.
         Assert.Contains("news", aliceClient.JoinedGroups);
+
+        // Re-joined means the join was sent, not that the hub has applied it, and Bob's frames below travel
+        // a different connection with no ordering against Alice's. A round trip on Alice's own connection is
+        // handled after her re-join, so once it returns she is a member on the replacement hub.
+        await aliceClient.GetClientIdByNameAsync("Alice", TestContext.Current.CancellationToken); // barrier: re-join applied
 
         // A sender on the replacement hub addresses the group; Alice receives it as a group member. Bob
         // joins first because sending to a group requires membership of it; his join and send travel the
         // same connection, so the hub applies them in that order.
         await using var bob = CreateClient();
-        await bob.ConnectAsync(secondListener.Connect(), "Bob");
-        await bob.JoinGroupAsync("news");
+        await bob.ConnectAsync(secondListener.Connect(), "Bob", cancellationToken: TestContext.Current.CancellationToken);
+        await bob.JoinGroupAsync("news", TestContext.Current.CancellationToken);
         byte[] payload = Encoding.UTF8.GetBytes("group message after reconnect");
-        await bob.SendToGroupAsync("news", payload);
+        await bob.SendToGroupAsync("news", payload, TestContext.Current.CancellationToken);
 
-        GroupMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout);
+        GroupMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal("news", received.GroupName);
         Assert.Equal(bob.Id, received.SenderId);
         Assert.Equal(payload, received.Data.ToArray());
 
-        await secondHub.StopAsync();
+        await secondHub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -731,7 +736,7 @@ public sealed class MeshClientReconnectorTests
         var firstListener = new InMemoryTransportListener();
         var firstHub = new MeshHub(
             new Mock<ILogger<MeshHub>>().Object, firstListener, groupAuthoriser: authoriser);
-        await firstHub.StartAsync();
+        await firstHub.StartAsync(TestContext.Current.CancellationToken);
         var listenerHolder = new[] { firstListener };
 
         await using var aliceClient = CreateClient();
@@ -747,26 +752,26 @@ public sealed class MeshClientReconnectorTests
             retryDelay: TimeSpan.FromMilliseconds(50),
             connectTimeout: TimeSpan.FromSeconds(2));
 
-        await reconnector.StartAsync();
-        await aliceClient.JoinGroupAsync("news");
+        await reconnector.StartAsync(TestContext.Current.CancellationToken);
+        await aliceClient.JoinGroupAsync("news", TestContext.Current.CancellationToken);
 
         // JoinGroupAsync returns once the frame is sent, not once the hub has applied it, and this test
         // counts authoriser invocations — so without a barrier the first hub might never consume the
         // join, making the re-join attempt 1 and therefore allowed. A lookup round trip on the same
         // connection forces it: the hub processes one client's frames in order.
-        await aliceClient.GetClientIdByNameAsync("Alice");
+        await aliceClient.GetClientIdByNameAsync("Alice", TestContext.Current.CancellationToken);
 
         // Move the connection to a replacement hub that shares the authoriser, so the re-join is the
         // second attempt it sees.
         var secondListener = new InMemoryTransportListener();
         await using var secondHub = new MeshHub(
             new Mock<ILogger<MeshHub>>().Object, secondListener, groupAuthoriser: authoriser);
-        await secondHub.StartAsync();
+        await secondHub.StartAsync(TestContext.Current.CancellationToken);
         Volatile.Write(ref listenerHolder[0], secondListener);
-        await firstHub.StopAsync();
+        await firstHub.StopAsync(TestContext.Current.CancellationToken);
         await firstHub.DisposeAsync();
 
-        GroupJoinRefusedEventArgs refused = await refusedTcs.Task.WaitAsync(WaitTimeout);
+        GroupJoinRefusedEventArgs refused = await refusedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal("news", refused.GroupName);
         Assert.Equal(2, Volatile.Read(ref joinAttempts));
 
@@ -774,7 +779,7 @@ public sealed class MeshClientReconnectorTests
         // restored — and the reconnector has no membership left to restore on a later drop.
         Assert.DoesNotContain("news", aliceClient.JoinedGroups);
 
-        await secondHub.StopAsync();
+        await secondHub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -786,7 +791,7 @@ public sealed class MeshClientReconnectorTests
     {
         var firstListener = new InMemoryTransportListener();
         var firstHub = CreateHub(firstListener);
-        await firstHub.StartAsync();
+        await firstHub.StartAsync(TestContext.Current.CancellationToken);
         var listenerHolder = new[] { firstListener };
 
         await using var aliceClient = CreateClient();
@@ -800,22 +805,22 @@ public sealed class MeshClientReconnectorTests
 
         var reconnectedTcs = new TaskCompletionSource();
         reconnector.Reconnected += (_, _) => reconnectedTcs.TrySetResult();
-        await reconnector.StartAsync();
+        await reconnector.StartAsync(TestContext.Current.CancellationToken);
 
-        await aliceClient.JoinGroupAsync("news");
+        await aliceClient.JoinGroupAsync("news", TestContext.Current.CancellationToken);
 
         var secondListener = new InMemoryTransportListener();
         await using var secondHub = CreateHub(secondListener);
-        await secondHub.StartAsync();
+        await secondHub.StartAsync(TestContext.Current.CancellationToken);
         Volatile.Write(ref listenerHolder[0], secondListener);
-        await firstHub.StopAsync();
+        await firstHub.StopAsync(TestContext.Current.CancellationToken);
         await firstHub.DisposeAsync();
-        await reconnectedTcs.Task.WaitAsync(WaitTimeout);
+        await reconnectedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         // With restoration disabled the client should not have re-joined any group.
         Assert.Empty(aliceClient.JoinedGroups);
 
-        await secondHub.StopAsync();
+        await secondHub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -875,7 +880,7 @@ public sealed class MeshClientReconnectorTests
             _ => Task.FromResult<ITransport>(transport.Object),
             retryDelay: TimeSpan.FromMilliseconds(10));
 
-        await reconnector.StartAsync();
+        await reconnector.StartAsync(TestContext.Current.CancellationToken);
 
         // First drop: the client was in A, B and C. Restoration re-joins A and B, is interrupted on C,
         // and the follow-up reconnect must restore C rather than losing it.
@@ -887,7 +892,7 @@ public sealed class MeshClientReconnectorTests
                 JoinedGroups = GroupsAbc,
             });
 
-        await cRestored.Task.WaitAsync(WaitTimeout);
+        await cRestored.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         Assert.Contains("C", joinedGroups);
     }
@@ -902,19 +907,19 @@ public sealed class MeshClientReconnectorTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = CreateHub(listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         var client = CreateClient();
         var reconnector = new MeshClientReconnector(
             client, "Alice", _ => Task.FromResult<ITransport>(listener.Connect()));
-        await reconnector.StartAsync();
+        await reconnector.StartAsync(TestContext.Current.CancellationToken);
 
         await reconnector.DisposeAsync();
         await reconnector.DisposeAsync();
 
         Assert.False(client.IsConnected);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -925,7 +930,7 @@ public sealed class MeshClientReconnectorTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = CreateHub(listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         var client = CreateClient();
         var reconnector = new MeshClientReconnector(
@@ -933,12 +938,12 @@ public sealed class MeshClientReconnectorTests
             "Alice",
             _ => Task.FromResult<ITransport>(listener.Connect()),
             logger: NullLogger<MeshClientReconnector>.Instance);
-        await reconnector.StartAsync();
+        await reconnector.StartAsync(TestContext.Current.CancellationToken);
 
         await reconnector.DisposeAsync();
 
         Assert.False(client.IsConnected);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 }

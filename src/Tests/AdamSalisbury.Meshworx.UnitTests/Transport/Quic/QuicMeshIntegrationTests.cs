@@ -51,7 +51,7 @@ public sealed class QuicMeshIntegrationTests
             new SslServerAuthenticationOptions { ServerCertificate = certificate });
 
         await using var hub = CreateHub(listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         Task<QuicTransport> Connect() => QuicTransport.ConnectAsync(
@@ -70,12 +70,12 @@ public sealed class QuicMeshIntegrationTests
         // which is also what makes the QUIC stream visible to the hub's own AcceptAsync in the first
         // place — see QuicTransport.ConnectAsync's remarks for why connecting and registering cannot be
         // separated here the way the loopback tests separate connect from accept for other transports.
-        await bob.ConnectAsync(await Connect(), "Bob");
-        await alice.ConnectAsync(await Connect(), "Alice");
-        await carol.ConnectAsync(await Connect(), "Carol");
+        await bob.ConnectAsync(await Connect(), "Bob", cancellationToken: TestContext.Current.CancellationToken);
+        await alice.ConnectAsync(await Connect(), "Alice", cancellationToken: TestContext.Current.CancellationToken);
+        await carol.ConnectAsync(await Connect(), "Carol", cancellationToken: TestContext.Current.CancellationToken);
 
         // Registration and lookup.
-        Guid? bobId = await alice.GetClientIdByNameAsync("Bob");
+        Guid? bobId = await alice.GetClientIdByNameAsync("Bob", TestContext.Current.CancellationToken);
         Assert.Equal(bob.Id, bobId);
 
         // Direct send.
@@ -83,9 +83,9 @@ public sealed class QuicMeshIntegrationTests
         bob.MessageReceived += (_, e) => directTcs.TrySetResult(e);
 
         byte[] directPayload = Encoding.UTF8.GetBytes("hello bob");
-        await alice.SendAsync(bobId!.Value, directPayload);
+        await alice.SendAsync(bobId!.Value, directPayload, TestContext.Current.CancellationToken);
 
-        MessageReceivedEventArgs directReceived = await directTcs.Task.WaitAsync(WaitTimeout);
+        MessageReceivedEventArgs directReceived = await directTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(alice.Id, directReceived.SenderId);
         Assert.Equal(directPayload, directReceived.Data.ToArray());
 
@@ -96,10 +96,10 @@ public sealed class QuicMeshIntegrationTests
         carol.MessageReceived += (_, e) => carolBroadcastTcs.TrySetResult(e);
 
         byte[] broadcastPayload = Encoding.UTF8.GetBytes("everyone");
-        await alice.BroadcastAsync(broadcastPayload);
+        await alice.BroadcastAsync(broadcastPayload, TestContext.Current.CancellationToken);
 
-        MessageReceivedEventArgs bobBroadcastReceived = await bobBroadcastTcs.Task.WaitAsync(WaitTimeout);
-        MessageReceivedEventArgs carolBroadcastReceived = await carolBroadcastTcs.Task.WaitAsync(WaitTimeout);
+        MessageReceivedEventArgs bobBroadcastReceived = await bobBroadcastTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
+        MessageReceivedEventArgs carolBroadcastReceived = await carolBroadcastTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(broadcastPayload, bobBroadcastReceived.Data.ToArray());
         Assert.Equal(broadcastPayload, carolBroadcastReceived.Data.ToArray());
 
@@ -107,18 +107,18 @@ public sealed class QuicMeshIntegrationTests
         var groupTcs = new TaskCompletionSource<GroupMessageReceivedEventArgs>();
         carol.GroupMessageReceived += (_, e) => groupTcs.TrySetResult(e);
 
-        await carol.JoinGroupAsync("team");
-        await carol.GetClientIdByNameAsync("Alice"); // barrier: the join is applied
-        await alice.JoinGroupAsync("team");
+        await carol.JoinGroupAsync("team", TestContext.Current.CancellationToken);
+        await carol.GetClientIdByNameAsync("Alice", TestContext.Current.CancellationToken); // barrier: the join is applied
+        await alice.JoinGroupAsync("team", TestContext.Current.CancellationToken);
 
         byte[] groupPayload = Encoding.UTF8.GetBytes("team update");
-        await alice.SendToGroupAsync("team", groupPayload);
+        await alice.SendToGroupAsync("team", groupPayload, TestContext.Current.CancellationToken);
 
-        GroupMessageReceivedEventArgs groupReceived = await groupTcs.Task.WaitAsync(WaitTimeout);
+        GroupMessageReceivedEventArgs groupReceived = await groupTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(alice.Id, groupReceived.SenderId);
         Assert.Equal("team", groupReceived.GroupName);
         Assert.Equal(groupPayload, groupReceived.Data.ToArray());
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 }

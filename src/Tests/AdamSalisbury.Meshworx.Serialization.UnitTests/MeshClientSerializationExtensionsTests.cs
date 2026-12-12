@@ -29,7 +29,7 @@ public class MeshClientSerializationExtensionsTests
                 (_, body, headers, _) => (sentBody, sentHeaders) = (body, headers))
             .Returns(Task.CompletedTask);
 
-        await client.Object.SendAsync(RecipientId, new Point(3, 4), JsonMessageSerializer.Default);
+        await client.Object.SendAsync(RecipientId, new Point(3, 4), JsonMessageSerializer.Default, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal("""{"X":3,"Y":4}""", Encoding.UTF8.GetString(sentBody.Span));
         Assert.Equal("application/json", sentHeaders![SerializationHeaderKeys.ContentType]);
@@ -55,8 +55,7 @@ public class MeshClientSerializationExtensionsTests
             .Returns(Task.CompletedTask);
 
         var callerHeaders = new MessageHeaders(new Dictionary<string, string> { ["trace"] = "abc" });
-        await client.Object.SendAsync(
-            RecipientId, new Point(1, 2), JsonMessageSerializer.Default, callerHeaders);
+        await client.Object.SendAsync(RecipientId, new Point(1, 2), JsonMessageSerializer.Default, callerHeaders, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal("abc", sentHeaders!["trace"]);
         Assert.Equal("application/json", sentHeaders[SerializationHeaderKeys.ContentType]);
@@ -79,8 +78,7 @@ public class MeshClientSerializationExtensionsTests
             .Returns(Task.CompletedTask);
 
         var callerHeaders = new MessageHeaders(new Dictionary<string, string> { ["trace"] = "abc" });
-        await client.Object.SendAsync(
-            RecipientId, new Point(1, 2), JsonMessageSerializer.Default, callerHeaders);
+        await client.Object.SendAsync(RecipientId, new Point(1, 2), JsonMessageSerializer.Default, callerHeaders, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Single(callerHeaders);
         Assert.False(callerHeaders.ContainsKey(SerializationHeaderKeys.ContentType));
@@ -109,8 +107,7 @@ public class MeshClientSerializationExtensionsTests
         var callerHeaders = new MessageHeaders(
             new Dictionary<string, string> { [SerializationHeaderKeys.ContentType] = "application/vnd.custom" });
 
-        await client.Object.SendAsync(
-            RecipientId, new Point(1, 2), JsonMessageSerializer.Default, callerHeaders);
+        await client.Object.SendAsync(RecipientId, new Point(1, 2), JsonMessageSerializer.Default, callerHeaders, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal("application/vnd.custom", sentHeaders![SerializationHeaderKeys.ContentType]);
     }
@@ -132,7 +129,7 @@ public class MeshClientSerializationExtensionsTests
                 (_, body, headers, _) => (sentBody, sentHeaders) = (body, headers))
             .Returns(Task.CompletedTask);
 
-        await client.Object.SendToGroupAsync("news", new Point(5, 6), JsonMessageSerializer.Default);
+        await client.Object.SendToGroupAsync("news", new Point(5, 6), JsonMessageSerializer.Default, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal("""{"X":5,"Y":6}""", Encoding.UTF8.GetString(sentBody.Span));
         Assert.Equal("application/json", sentHeaders![SerializationHeaderKeys.ContentType]);
@@ -165,8 +162,7 @@ public class MeshClientSerializationExtensionsTests
                 (_, body, _, headers, _) => (sentBody, sentHeaders) = (body, headers))
             .ReturnsAsync((ReadOnlyMemory<byte>)Encoding.UTF8.GetBytes("""{"X":9,"Y":8}"""));
 
-        Point? reply = await client.Object.RequestAsync<Point, Point>(
-            RecipientId, new Point(1, 2), JsonMessageSerializer.Default, TimeSpan.FromSeconds(5));
+        Point? reply = await client.Object.RequestAsync<Point, Point>(RecipientId, new Point(1, 2), JsonMessageSerializer.Default, TimeSpan.FromSeconds(5), cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal("""{"X":1,"Y":2}""", Encoding.UTF8.GetString(sentBody.Span));
         Assert.Equal("application/json", sentHeaders![SerializationHeaderKeys.ContentType]);
@@ -195,7 +191,7 @@ public class MeshClientSerializationExtensionsTests
             .Returns(Task.CompletedTask);
 
         var request = new MessageReceivedEventArgs { SenderId = RecipientId, Data = default };
-        await client.Object.ReplyAsync(request, new Point(7, 7), JsonMessageSerializer.Default);
+        await client.Object.ReplyAsync(request, new Point(7, 7), JsonMessageSerializer.Default, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal("""{"X":7,"Y":7}""", Encoding.UTF8.GetString(sentBody.Span));
         Assert.Equal("application/json", sentHeaders![SerializationHeaderKeys.ContentType]);
@@ -207,7 +203,7 @@ public class MeshClientSerializationExtensionsTests
         var client = new Mock<IMeshClient>();
 
         await Assert.ThrowsAsync<ArgumentNullException>(
-            () => client.Object.SendAsync(RecipientId, new Point(1, 1), null!));
+            () => client.Object.SendAsync(RecipientId, new Point(1, 1), null!, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     private sealed record Point(int X, int Y);
