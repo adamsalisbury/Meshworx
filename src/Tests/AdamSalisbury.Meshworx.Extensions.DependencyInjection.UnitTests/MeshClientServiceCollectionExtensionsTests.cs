@@ -42,7 +42,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
 
     // Registration and defaults
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshClient_NoConfiguration_OptionsCarryMeshClientConstructorDefaults()
     {
         var services = new ServiceCollection();
@@ -139,7 +139,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
         Assert.Equal(expectedPropertyNames, actualPropertyNames);
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshClient_ConfigureOptionsSetsADifferentClientName_NameIsForcedBackToTheServiceKey()
     {
         var services = new ServiceCollection();
@@ -152,7 +152,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
         Assert.Equal("Eve", options.ClientName);
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshClient_ConfigurationBinding_AppliesBoundValues()
     {
         IConfiguration configuration = new ConfigurationBuilder()
@@ -182,7 +182,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
         Assert.Equal("secret"u8.ToArray(), options.Credential);
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshClient_ConfigureOptionsAfterBinding_OverridesTheBoundValue()
     {
         IConfiguration configuration = new ConfigurationBuilder()
@@ -199,7 +199,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
         Assert.Equal(2000, options.Port);
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshClient_DefaultOptions_KeyedClientIsAPlainMeshClient()
     {
         var services = new ServiceCollection();
@@ -212,7 +212,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
         Assert.IsType<MeshClient>(client);
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshClient_NoConfiguration_ClientHoldsTheBuiltInCompressionStrategies()
     {
         var services = new ServiceCollection();
@@ -227,7 +227,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
             client.CompressionStrategies.AlgorithmIds);
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshClient_CompressionStrategyRegisteredInConfigure_ReachesTheClient()
     {
         // The end-to-end shape of "register your own algorithm without touching library code": a
@@ -245,7 +245,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
         Assert.IsType<StubCompressionStrategy>(client.CompressionStrategies.Resolve("x-stub"));
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshClient_CompressionStrategiesCleared_LeavesTheClientWithOnlyItsOwn()
     {
         var services = new ServiceCollection();
@@ -260,7 +260,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
         Assert.Equal(["x-stub"], client.CompressionStrategies.AlgorithmIds);
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshClient_TwoClients_HaveIndependentCompressionRegistries()
     {
         var services = new ServiceCollection();
@@ -274,7 +274,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
         Assert.False(provider.GetRequiredKeyedService<IMeshClient>("Dave").CompressionStrategies.Contains("x-stub"));
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshClient_ResolvedTwice_ReturnsSameSingletonInstance()
     {
         var services = new ServiceCollection();
@@ -302,7 +302,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
         Assert.Equal(1, hostedServiceRegistrations);
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshClient_UseReconnector_KeyedClientIsTheReconnectorsManagedClient()
     {
         var services = new ServiceCollection();
@@ -323,7 +323,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
 
     // Validation
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshClient_PortOutOfRange_ThrowsOptionsValidationExceptionOnResolve()
     {
         var services = new ServiceCollection();
@@ -336,7 +336,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
             () => provider.GetRequiredService<IOptionsMonitor<MeshClientOptions>>().Get("Alice"));
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshClient_MaxSendAttemptsLessThanOne_ThrowsOptionsValidationExceptionOnResolve()
     {
         var services = new ServiceCollection();
@@ -361,7 +361,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
 
         using IHost host = builder.Build();
 
-        await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
+        await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync(TestContext.Current.CancellationToken));
     }
 
     // Hosted service lifecycle — exercised against a real hub over the in-memory transport, since the
@@ -373,7 +373,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         var builder = new HostBuilder();
         builder.ConfigureServices(services =>
@@ -384,15 +384,15 @@ public sealed class MeshClientServiceCollectionExtensionsTests
         });
 
         using IHost host = builder.Build();
-        await host.StartAsync();
+        await host.StartAsync(TestContext.Current.CancellationToken);
 
         IMeshClient client = host.Services.GetRequiredKeyedService<IMeshClient>("Alice");
         Assert.True(client.IsConnected);
 
-        await host.StopAsync();
+        await host.StopAsync(TestContext.Current.CancellationToken);
         Assert.False(client.IsConnected);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact(Timeout = 10000)]
@@ -400,7 +400,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         var builder = new HostBuilder();
         builder.ConfigureServices(services =>
@@ -414,17 +414,17 @@ public sealed class MeshClientServiceCollectionExtensionsTests
         });
 
         using IHost host = builder.Build();
-        await host.StartAsync();
+        await host.StartAsync(TestContext.Current.CancellationToken);
 
         IMeshClient client = host.Services.GetRequiredKeyedService<IMeshClient>("Bob");
         Assert.True(client.IsConnected);
 
         // host.StopAsync() alone must disconnect a reconnector-backed client too — it must not rely on the
         // service provider being disposed afterwards, since a caller may stop a host without disposing it.
-        await host.StopAsync();
+        await host.StopAsync(TestContext.Current.CancellationToken);
         Assert.False(client.IsConnected);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     // Initial connect retry (issue #100)
@@ -479,7 +479,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         var attempt = 0;
 
@@ -501,14 +501,14 @@ public sealed class MeshClientServiceCollectionExtensionsTests
         });
 
         using IHost host = builder.Build();
-        await host.StartAsync();
+        await host.StartAsync(TestContext.Current.CancellationToken);
 
         IMeshClient client = host.Services.GetRequiredKeyedService<IMeshClient>("Alice");
         Assert.True(client.IsConnected);
         Assert.True(attempt >= 3);
 
-        await host.StopAsync();
-        await hub.StopAsync();
+        await host.StopAsync(TestContext.Current.CancellationToken);
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -535,7 +535,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
         using IHost host = builder.Build();
 
         var stopwatch = Stopwatch.StartNew();
-        await Assert.ThrowsAsync<ArgumentException>(() => host.StartAsync());
+        await Assert.ThrowsAsync<ArgumentException>(() => host.StartAsync(TestContext.Current.CancellationToken));
         stopwatch.Stop();
 
         Assert.True(
@@ -568,7 +568,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
         using IHost host = builder.Build();
 
         var stopwatch = Stopwatch.StartNew();
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => host.StartAsync());
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => host.StartAsync(TestContext.Current.CancellationToken));
         stopwatch.Stop();
 
         Assert.True(
@@ -589,7 +589,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
             new Mock<ILogger<MeshHub>>().Object,
             listener,
             authenticator: (_, _) => ValueTask.FromResult(false));
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         var builder = new HostBuilder();
         builder.ConfigureServices(services =>
@@ -605,14 +605,14 @@ public sealed class MeshClientServiceCollectionExtensionsTests
         using IHost host = builder.Build();
 
         var stopwatch = Stopwatch.StartNew();
-        await Assert.ThrowsAsync<RegistrationRefusedException>(() => host.StartAsync());
+        await Assert.ThrowsAsync<RegistrationRefusedException>(() => host.StartAsync(TestContext.Current.CancellationToken));
         stopwatch.Stop();
 
         Assert.True(
             stopwatch.Elapsed < TimeSpan.FromSeconds(5),
             $"Expected an immediate failure rather than a retry loop, took {stopwatch.Elapsed.TotalMilliseconds}ms");
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -625,7 +625,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         var attempt = 0;
 
@@ -649,14 +649,14 @@ public sealed class MeshClientServiceCollectionExtensionsTests
         });
 
         using IHost host = builder.Build();
-        await host.StartAsync();
+        await host.StartAsync(TestContext.Current.CancellationToken);
 
         IMeshClient client = host.Services.GetRequiredKeyedService<IMeshClient>("Bob");
         Assert.True(client.IsConnected);
         Assert.True(attempt >= 3);
 
-        await host.StopAsync();
-        await hub.StopAsync();
+        await host.StopAsync(TestContext.Current.CancellationToken);
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     // StartAsync/StopAsync consistency (issue #101)
@@ -675,7 +675,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         var services = new ServiceCollection();
         services.AddLogging();
@@ -715,7 +715,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
             "_disposed", BindingFlags.NonPublic | BindingFlags.Instance)!;
         Assert.Equal(1, (int)disposedField.GetValue(reconnector)!);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -730,7 +730,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
     {
         var listener = new InMemoryTransportListener();
         await using var hub = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         var services = new ServiceCollection();
         services.AddLogging();
@@ -758,7 +758,7 @@ public sealed class MeshClientServiceCollectionExtensionsTests
 
         Assert.False(client.IsConnected);
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>

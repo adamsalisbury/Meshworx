@@ -23,13 +23,13 @@ public sealed class WebSocketTransportLoopbackTests
     public async Task ConnectAndAccept_SendBothWays_PayloadsRoundTrip()
     {
         var listener = new WebSocketTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
         {
-            var connectTask = WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"));
-            var acceptTask = listener.AcceptAsync();
+            var connectTask = WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"), cancellationToken: TestContext.Current.CancellationToken);
+            var acceptTask = listener.AcceptAsync(TestContext.Current.CancellationToken);
 
             await using WebSocketTransport clientTransport = await connectTask.ConfigureAwait(false);
             await using var serverTransport = await acceptTask.ConfigureAwait(false);
@@ -37,12 +37,12 @@ public sealed class WebSocketTransportLoopbackTests
             Assert.False(clientTransport.IsEncrypted);
 
             var fromClient = new byte[] { 10, 20, 30 };
-            await clientTransport.SendAsync(fromClient).ConfigureAwait(false);
-            Assert.Equal(fromClient, await serverTransport.ReceiveAsync().ConfigureAwait(false));
+            await clientTransport.SendAsync(fromClient, TestContext.Current.CancellationToken).ConfigureAwait(false);
+            Assert.Equal(fromClient, await serverTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false));
 
             var fromServer = new byte[] { 40, 50, 60 };
-            await serverTransport.SendAsync(fromServer).ConfigureAwait(false);
-            Assert.Equal(fromServer, await clientTransport.ReceiveAsync().ConfigureAwait(false));
+            await serverTransport.SendAsync(fromServer, TestContext.Current.CancellationToken).ConfigureAwait(false);
+            Assert.Equal(fromServer, await clientTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false));
         }
         finally
         {
@@ -68,7 +68,7 @@ public sealed class WebSocketTransportLoopbackTests
         try
         {
             SynchronizationContext.SetSynchronizationContext(new NeverPumpingSynchronizationContext());
-            await listener.StartAsync().ConfigureAwait(false);
+            await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -79,15 +79,15 @@ public sealed class WebSocketTransportLoopbackTests
 
         try
         {
-            var connectTask = WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"));
-            var acceptTask = listener.AcceptAsync();
+            var connectTask = WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"), cancellationToken: TestContext.Current.CancellationToken);
+            var acceptTask = listener.AcceptAsync(TestContext.Current.CancellationToken);
 
             await using WebSocketTransport clientTransport = await connectTask.ConfigureAwait(false);
             await using var serverTransport = await acceptTask.ConfigureAwait(false);
 
             var payload = new byte[] { 1, 2, 3 };
-            await clientTransport.SendAsync(payload).ConfigureAwait(false);
-            Assert.Equal(payload, await serverTransport.ReceiveAsync().ConfigureAwait(false));
+            await clientTransport.SendAsync(payload, TestContext.Current.CancellationToken).ConfigureAwait(false);
+            Assert.Equal(payload, await serverTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false));
         }
         finally
         {
@@ -118,13 +118,13 @@ public sealed class WebSocketTransportLoopbackTests
     public async Task ConnectAndAccept_ClientPipelinesFirstFrameAheadOfUpgradeResponse_LeftoverBytesAreNotLost()
     {
         var listener = new WebSocketTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
         {
             using var rawClient = new TcpClient();
-            await rawClient.ConnectAsync(IPAddress.Loopback, port).ConfigureAwait(false);
+            await rawClient.ConnectAsync(IPAddress.Loopback, port, TestContext.Current.CancellationToken).ConfigureAwait(false);
             NetworkStream rawStream = rawClient.GetStream();
 
             var payload = new byte[] { 1, 2, 3, 4, 5 };
@@ -147,12 +147,12 @@ public sealed class WebSocketTransportLoopbackTests
             request.CopyTo(pipelined, 0);
             frame.CopyTo(pipelined, request.Length);
 
-            await rawStream.WriteAsync(pipelined).ConfigureAwait(false);
-            await rawStream.FlushAsync().ConfigureAwait(false);
+            await rawStream.WriteAsync(pipelined, TestContext.Current.CancellationToken).ConfigureAwait(false);
+            await rawStream.FlushAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
-            await using var serverTransport = await listener.AcceptAsync().ConfigureAwait(false);
+            await using var serverTransport = await listener.AcceptAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
-            byte[]? received = await serverTransport.ReceiveAsync().ConfigureAwait(false);
+            byte[]? received = await serverTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
             Assert.Equal(payload, received);
         }
         finally
@@ -195,13 +195,13 @@ public sealed class WebSocketTransportLoopbackTests
     public async Task ConnectAndAccept_MultiFrameMessage_ReassemblesWholePayload()
     {
         var listener = new WebSocketTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
         {
-            var connectTask = WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"));
-            var acceptTask = listener.AcceptAsync();
+            var connectTask = WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"), cancellationToken: TestContext.Current.CancellationToken);
+            var acceptTask = listener.AcceptAsync(TestContext.Current.CancellationToken);
 
             await using WebSocketTransport clientTransport = await connectTask.ConfigureAwait(false);
             await using var serverTransport = await acceptTask.ConfigureAwait(false);
@@ -209,8 +209,8 @@ public sealed class WebSocketTransportLoopbackTests
             var payload = new byte[200_000];
             Random.Shared.NextBytes(payload);
 
-            await clientTransport.SendAsync(payload).ConfigureAwait(false);
-            byte[]? received = await serverTransport.ReceiveAsync().ConfigureAwait(false);
+            await clientTransport.SendAsync(payload, TestContext.Current.CancellationToken).ConfigureAwait(false);
+            byte[]? received = await serverTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
             Assert.Equal(payload, received);
         }
@@ -228,13 +228,13 @@ public sealed class WebSocketTransportLoopbackTests
     public async Task SendAsync_Batch_DeliversEachPayloadAsIndividualMessageInOrder()
     {
         var listener = new WebSocketTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
         {
-            var connectTask = WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"));
-            var acceptTask = listener.AcceptAsync();
+            var connectTask = WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"), cancellationToken: TestContext.Current.CancellationToken);
+            var acceptTask = listener.AcceptAsync(TestContext.Current.CancellationToken);
 
             await using WebSocketTransport clientTransport = await connectTask.ConfigureAwait(false);
             await using var serverTransport = await acceptTask.ConfigureAwait(false);
@@ -243,11 +243,11 @@ public sealed class WebSocketTransportLoopbackTests
 
             byte[][] payloads = [[1, 2], [3], [4, 5, 6]];
             ReadOnlyMemory<byte>[] batch = [payloads[0], payloads[1], payloads[2]];
-            await batchTransport.SendAsync(batch);
+            await batchTransport.SendAsync(batch, TestContext.Current.CancellationToken);
 
             foreach (byte[] expected in payloads)
             {
-                Assert.Equal(expected, await serverTransport.ReceiveAsync().ConfigureAwait(false));
+                Assert.Equal(expected, await serverTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false));
             }
         }
         finally
@@ -265,13 +265,13 @@ public sealed class WebSocketTransportLoopbackTests
     public async Task SendAsync_Batch_OversizePayloadAfterValid_SendsValidPrefixThenThrows()
     {
         var listener = new WebSocketTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
         {
-            var connectTask = WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"));
-            var acceptTask = listener.AcceptAsync();
+            var connectTask = WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"), cancellationToken: TestContext.Current.CancellationToken);
+            var acceptTask = listener.AcceptAsync(TestContext.Current.CancellationToken);
 
             await using WebSocketTransport clientTransport = await connectTask.ConfigureAwait(false);
             await using var serverTransport = await acceptTask.ConfigureAwait(false);
@@ -282,9 +282,9 @@ public sealed class WebSocketTransportLoopbackTests
             var oversize = new byte[(1024 * 1024) + 1];
             ReadOnlyMemory<byte>[] batch = [valid, oversize];
 
-            await Assert.ThrowsAsync<ArgumentException>(async () => await batchTransport.SendAsync(batch));
+            await Assert.ThrowsAsync<ArgumentException>(async () => await batchTransport.SendAsync(batch, TestContext.Current.CancellationToken));
 
-            Assert.Equal(valid, await serverTransport.ReceiveAsync().ConfigureAwait(false));
+            Assert.Equal(valid, await serverTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false));
         }
         finally
         {
@@ -300,19 +300,19 @@ public sealed class WebSocketTransportLoopbackTests
     public async Task SendAsync_PayloadExceedsMaxSize_ThrowsArgumentException()
     {
         var listener = new WebSocketTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
         {
-            var connectTask = WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"));
-            var acceptTask = listener.AcceptAsync();
+            var connectTask = WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"), cancellationToken: TestContext.Current.CancellationToken);
+            var acceptTask = listener.AcceptAsync(TestContext.Current.CancellationToken);
 
             await using WebSocketTransport clientTransport = await connectTask.ConfigureAwait(false);
             await using var serverTransport = await acceptTask.ConfigureAwait(false);
 
             var oversized = new byte[(1024 * 1024) + 1];
-            await Assert.ThrowsAsync<ArgumentException>(() => clientTransport.SendAsync(oversized));
+            await Assert.ThrowsAsync<ArgumentException>(() => clientTransport.SendAsync(oversized, TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -328,20 +328,20 @@ public sealed class WebSocketTransportLoopbackTests
     public async Task ReceiveAsync_RemoteClosesGracefully_ReturnsNull()
     {
         var listener = new WebSocketTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
         {
-            var connectTask = WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"));
-            var acceptTask = listener.AcceptAsync();
+            var connectTask = WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"), cancellationToken: TestContext.Current.CancellationToken);
+            var acceptTask = listener.AcceptAsync(TestContext.Current.CancellationToken);
 
             WebSocketTransport clientTransport = await connectTask.ConfigureAwait(false);
             await using var serverTransport = await acceptTask.ConfigureAwait(false);
 
             await clientTransport.DisposeAsync().ConfigureAwait(false);
 
-            byte[]? received = await serverTransport.ReceiveAsync().ConfigureAwait(false);
+            byte[]? received = await serverTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
             Assert.Null(received);
         }
         finally
@@ -361,13 +361,13 @@ public sealed class WebSocketTransportLoopbackTests
     public async Task ReceiveAsync_PeerClosesWhileWriteLockHeld_WaitsForTheLockBeforeAcknowledging()
     {
         var listener = new WebSocketTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
         {
-            var connectTask = WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"));
-            var acceptTask = listener.AcceptAsync();
+            var connectTask = WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"), cancellationToken: TestContext.Current.CancellationToken);
+            var acceptTask = listener.AcceptAsync(TestContext.Current.CancellationToken);
 
             WebSocketTransport clientTransport = await connectTask.ConfigureAwait(false);
             await using var serverTransport = await acceptTask.ConfigureAwait(false);
@@ -377,21 +377,21 @@ public sealed class WebSocketTransportLoopbackTests
             var serverWriteLock = (SemaphoreSlim)writeLockField.GetValue(serverTransport)!;
 
             // Simulates SendLoopAsync mid-send on the server's transport.
-            await serverWriteLock.WaitAsync().ConfigureAwait(false);
+            await serverWriteLock.WaitAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
-            Task<byte[]?> receiveTask = serverTransport.ReceiveAsync();
+            Task<byte[]?> receiveTask = serverTransport.ReceiveAsync(TestContext.Current.CancellationToken);
 
             // The client closes gracefully; the server's ReceiveAsync observes the close frame and must
             // try to acknowledge it with a close-output write of its own.
             await clientTransport.DisposeAsync().ConfigureAwait(false);
 
-            Task settled = await Task.WhenAny(receiveTask, Task.Delay(TimeSpan.FromMilliseconds(300)))
+            Task settled = await Task.WhenAny(receiveTask, Task.Delay(TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken))
                 .ConfigureAwait(false);
             Assert.NotSame(receiveTask, settled);
 
             serverWriteLock.Release();
 
-            byte[]? result = await receiveTask.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            byte[]? result = await receiveTask.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken).ConfigureAwait(false);
             Assert.Null(result);
         }
         finally
@@ -408,13 +408,13 @@ public sealed class WebSocketTransportLoopbackTests
     public async Task ConnectAsync_WrongPath_ThrowsWebSocketException()
     {
         var listener = new WebSocketTransportListener(new IPEndPoint(IPAddress.Loopback, 0), path: "/mesh");
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
         {
             await Assert.ThrowsAsync<WebSocketException>(
-                () => WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/wrong-path")));
+                () => WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/wrong-path"), cancellationToken: TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -436,15 +436,13 @@ public sealed class WebSocketTransportLoopbackTests
             new IPEndPoint(IPAddress.Loopback, 0),
             tlsOptions: new SslServerAuthenticationOptions { ServerCertificate = serverCertificate });
 
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
         {
-            var connectTask = WebSocketTransport.ConnectAsync(
-                new Uri($"wss://localhost:{port}/"),
-                options => options.RemoteCertificateValidationCallback = TestCertificates.PinnedTo(serverCertificate));
-            var acceptTask = listener.AcceptAsync();
+            var connectTask = WebSocketTransport.ConnectAsync(new Uri($"wss://localhost:{port}/"), options => options.RemoteCertificateValidationCallback = TestCertificates.PinnedTo(serverCertificate), TestContext.Current.CancellationToken);
+            var acceptTask = listener.AcceptAsync(TestContext.Current.CancellationToken);
 
             await using WebSocketTransport clientTransport = await connectTask.ConfigureAwait(false);
             await using var serverTransport = await acceptTask.ConfigureAwait(false);
@@ -453,8 +451,8 @@ public sealed class WebSocketTransportLoopbackTests
             Assert.True(Assert.IsType<WebSocketTransport>(serverTransport).IsEncrypted);
 
             var payload = new byte[] { 1, 2, 3 };
-            await clientTransport.SendAsync(payload).ConfigureAwait(false);
-            Assert.Equal(payload, await serverTransport.ReceiveAsync().ConfigureAwait(false));
+            await clientTransport.SendAsync(payload, TestContext.Current.CancellationToken).ConfigureAwait(false);
+            Assert.Equal(payload, await serverTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false));
         }
         finally
         {
@@ -484,7 +482,7 @@ public sealed class WebSocketTransportLoopbackTests
             handshakeTimeout: TimeSpan.FromSeconds(20),
             maxConcurrentHandshakes: negotiationSlots);
 
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         var silentPeers = new List<System.Net.Sockets.TcpClient>();
@@ -494,7 +492,7 @@ public sealed class WebSocketTransportLoopbackTests
             {
                 var silent = new System.Net.Sockets.TcpClient();
                 silentPeers.Add(silent);
-                await silent.ConnectAsync(IPAddress.Loopback, port).ConfigureAwait(false);
+                await silent.ConnectAsync(IPAddress.Loopback, port, TestContext.Current.CancellationToken).ConfigureAwait(false);
             }
 
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -535,7 +533,7 @@ public sealed class WebSocketTransportLoopbackTests
             new IPEndPoint(IPAddress.Loopback, 0),
             tlsOptions: new SslServerAuthenticationOptions { ServerCertificate = serverCertificate });
 
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
@@ -562,21 +560,19 @@ public sealed class WebSocketTransportLoopbackTests
             new IPEndPoint(IPAddress.Loopback, 0),
             tlsOptions: new SslServerAuthenticationOptions { ServerCertificate = serverCertificate });
 
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
         {
             await AssertCertificateRejectedAsync(port);
 
-            await using WebSocketTransport clientTransport = await WebSocketTransport.ConnectAsync(
-                new Uri($"wss://localhost:{port}/"),
-                options => options.RemoteCertificateValidationCallback = TestCertificates.PinnedTo(serverCertificate));
-            await using var serverTransport = await listener.AcceptAsync().ConfigureAwait(false);
+            await using WebSocketTransport clientTransport = await WebSocketTransport.ConnectAsync(new Uri($"wss://localhost:{port}/"), options => options.RemoteCertificateValidationCallback = TestCertificates.PinnedTo(serverCertificate), TestContext.Current.CancellationToken);
+            await using var serverTransport = await listener.AcceptAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
             var payload = new byte[] { 5, 5, 5 };
-            await clientTransport.SendAsync(payload).ConfigureAwait(false);
-            Assert.Equal(payload, await serverTransport.ReceiveAsync().ConfigureAwait(false));
+            await clientTransport.SendAsync(payload, TestContext.Current.CancellationToken).ConfigureAwait(false);
+            Assert.Equal(payload, await serverTransport.ReceiveAsync(TestContext.Current.CancellationToken).ConfigureAwait(false));
         }
         finally
         {
@@ -593,13 +589,13 @@ public sealed class WebSocketTransportLoopbackTests
     public async Task ReceiveAsync_PayloadExceedsMaxSize_ThrowsIOException()
     {
         var listener = new WebSocketTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
         {
-            var connectTask = WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"));
-            var acceptTask = listener.AcceptAsync();
+            var connectTask = WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"), cancellationToken: TestContext.Current.CancellationToken);
+            var acceptTask = listener.AcceptAsync(TestContext.Current.CancellationToken);
 
             await using WebSocketTransport clientTransport = await connectTask.ConfigureAwait(false);
             await using var serverTransport = await acceptTask.ConfigureAwait(false);
@@ -617,7 +613,7 @@ public sealed class WebSocketTransportLoopbackTests
                 oversized, WebSocketMessageType.Binary, endOfMessage: true, CancellationToken.None)
                 .ConfigureAwait(false);
 
-            await Assert.ThrowsAsync<IOException>(() => serverTransport.ReceiveAsync());
+            await Assert.ThrowsAsync<IOException>(() => serverTransport.ReceiveAsync(TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -638,13 +634,13 @@ public sealed class WebSocketTransportLoopbackTests
             new IPEndPoint(IPAddress.Loopback, 0),
             tlsOptions: new SslServerAuthenticationOptions { ServerCertificate = serverCertificate });
 
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         int port = ((IPEndPoint)listener.LocalEndPoint!).Port;
 
         try
         {
             await Assert.ThrowsAnyAsync<Exception>(
-                () => WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/")));
+                () => WebSocketTransport.ConnectAsync(new Uri($"ws://127.0.0.1:{port}/"), cancellationToken: TestContext.Current.CancellationToken));
         }
         finally
         {

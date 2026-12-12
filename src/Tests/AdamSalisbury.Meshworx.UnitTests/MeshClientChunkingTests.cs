@@ -61,7 +61,7 @@ public class MeshClientChunkingTests
             .Returns(Task.CompletedTask);
 
         var recipientId = Guid.NewGuid();
-        await senderFixture.Client.SendLargeAsync(recipientId, payload);
+        await senderFixture.Client.SendLargeAsync(recipientId, payload, cancellationToken: TestContext.Current.CancellationToken);
 
         // More than one frame, and every one of them within the transport's cap.
         Assert.True(sentFrames.Count > 1, $"expected chunking, got {sentFrames.Count} frame(s)");
@@ -82,9 +82,9 @@ public class MeshClientChunkingTests
             received.TrySetResult(e.Data.ToArray());
         };
 
-        await receiverFixture.Client.ConnectAsync(receiverFixture.Transport.Object, "Recipient");
+        await receiverFixture.Client.ConnectAsync(receiverFixture.Transport.Object, "Recipient", cancellationToken: TestContext.Current.CancellationToken);
 
-        byte[] reassembled = await received.Task.WaitAsync(WaitTimeout);
+        byte[] reassembled = await received.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         Assert.Equal(payload.Length, reassembled.Length);
         Assert.True(payload.AsSpan().SequenceEqual(reassembled), "reassembled payload differs");
@@ -113,7 +113,7 @@ public class MeshClientChunkingTests
             .Callback<ReadOnlyMemory<byte>, CancellationToken>((frame, _) => sentFrames.Add(frame.ToArray()))
             .Returns(Task.CompletedTask);
 
-        await senderFixture.Client.SendLargeAsync(Guid.NewGuid(), payload);
+        await senderFixture.Client.SendLargeAsync(Guid.NewGuid(), payload, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Single(sentFrames);
 
@@ -124,9 +124,9 @@ public class MeshClientChunkingTests
             ToDeliveryFrame(sentFrames[0], senderFixture.Client.Id));
 
         receiverFixture.Client.MessageReceived += (_, e) => received.TrySetResult(e.Data.ToArray());
-        await receiverFixture.Client.ConnectAsync(receiverFixture.Transport.Object, "Recipient");
+        await receiverFixture.Client.ConnectAsync(receiverFixture.Transport.Object, "Recipient", cancellationToken: TestContext.Current.CancellationToken);
 
-        Assert.Equal(payload, await received.Task.WaitAsync(WaitTimeout));
+        Assert.Equal(payload, await received.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -147,7 +147,7 @@ public class MeshClientChunkingTests
             .Callback<ReadOnlyMemory<byte>, CancellationToken>((frame, _) => sentFrames.Add(frame.ToArray()))
             .Returns(Task.CompletedTask);
 
-        await fixture.Client.SendLargeAsync(Guid.NewGuid(), ReadOnlyMemory<byte>.Empty);
+        await fixture.Client.SendLargeAsync(Guid.NewGuid(), ReadOnlyMemory<byte>.Empty, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Single(sentFrames);
     }
@@ -171,7 +171,7 @@ public class MeshClientChunkingTests
             .Returns(Task.CompletedTask);
 
         var headers = new MessageHeaders(new Dictionary<string, string> { ["kind"] = "report" });
-        await senderFixture.Client.SendLargeAsync(Guid.NewGuid(), payload, headers);
+        await senderFixture.Client.SendLargeAsync(Guid.NewGuid(), payload, headers, TestContext.Current.CancellationToken);
 
         Assert.True(sentFrames.Count > 1);
 
@@ -182,9 +182,9 @@ public class MeshClientChunkingTests
             [.. sentFrames.Select(f => ToDeliveryFrame(f, senderFixture.Client.Id))]);
 
         receiverFixture.Client.MessageReceived += (_, e) => received.TrySetResult(e.Headers);
-        await receiverFixture.Client.ConnectAsync(receiverFixture.Transport.Object, "Recipient");
+        await receiverFixture.Client.ConnectAsync(receiverFixture.Transport.Object, "Recipient", cancellationToken: TestContext.Current.CancellationToken);
 
-        MessageHeaders delivered = await received.Task.WaitAsync(WaitTimeout);
+        MessageHeaders delivered = await received.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal("report", delivered["kind"]);
 
         // The subscriber must see exactly the headers the sender passed to SendLargeAsync — not the
@@ -208,10 +208,10 @@ public class MeshClientChunkingTests
         var fixture = new MeshClientFixture();
         fixture.SetupSuccessfulRegistrationWithNegotiatedVersion(
             (byte)(Protocol.HeaderEnvelopeMinVersion - 1));
-        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient");
+        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient", cancellationToken: TestContext.Current.CancellationToken);
 
         await Assert.ThrowsAsync<NotSupportedException>(
-            () => fixture.Client.SendLargeAsync(Guid.NewGuid(), new byte[10]));
+            () => fixture.Client.SendLargeAsync(Guid.NewGuid(), new byte[10], cancellationToken: TestContext.Current.CancellationToken));
     }
 
     [Fact(Timeout = 10000)]
@@ -225,7 +225,7 @@ public class MeshClientChunkingTests
             new Dictionary<string, string> { [MessagePriorityHeaderKeys.Priority] = "2" });
 
         await Assert.ThrowsAsync<ArgumentException>(
-            () => fixture.Client.SendLargeAsync(Guid.NewGuid(), new byte[10], headers));
+            () => fixture.Client.SendLargeAsync(Guid.NewGuid(), new byte[10], headers, TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -246,7 +246,7 @@ public class MeshClientChunkingTests
         var headers = new MessageHeaders(new Dictionary<string, string> { [chunkHeaderKey] = "x" });
 
         await Assert.ThrowsAsync<ArgumentException>(
-            () => fixture.Client.SendAsync(Guid.NewGuid(), new byte[10], headers));
+            () => fixture.Client.SendAsync(Guid.NewGuid(), new byte[10], headers, TestContext.Current.CancellationToken));
     }
 
     /// <summary>

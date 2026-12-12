@@ -16,7 +16,7 @@ public sealed class UnixSocketTransportTests
     /// When ReceiveAsync reads a header containing a negative payload length, an IOException is thrown
     /// so receive loops treat the corrupt framing as a transport failure.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task ReceiveAsync_NegativePayloadLength_ThrowsIOException()
     {
         var stream = new MemoryStream();
@@ -27,14 +27,14 @@ public sealed class UnixSocketTransportTests
 
         var transport = new UnixSocketTransport(stream);
 
-        await Assert.ThrowsAsync<IOException>(() => transport.ReceiveAsync());
+        await Assert.ThrowsAsync<IOException>(() => transport.ReceiveAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>
     /// When ReceiveAsync reads a header containing a payload length exceeding the maximum allowed size,
     /// an IOException is thrown so receive loops treat the corrupt framing as a transport failure.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task ReceiveAsync_PayloadExceedsMaxSize_ThrowsIOException()
     {
         var stream = new MemoryStream();
@@ -45,14 +45,14 @@ public sealed class UnixSocketTransportTests
 
         var transport = new UnixSocketTransport(stream);
 
-        await Assert.ThrowsAsync<IOException>(() => transport.ReceiveAsync());
+        await Assert.ThrowsAsync<IOException>(() => transport.ReceiveAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>
     /// When the stream closes after the header is read but before the full payload is delivered,
     /// ReceiveAsync returns null rather than throwing.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task ReceiveAsync_StreamClosedDuringPayload_ReturnsNull()
     {
         var stream = new MemoryStream();
@@ -63,7 +63,7 @@ public sealed class UnixSocketTransportTests
         stream.Position = 0;
 
         var transport = new UnixSocketTransport(stream);
-        byte[]? result = await transport.ReceiveAsync();
+        byte[]? result = await transport.ReceiveAsync(TestContext.Current.CancellationToken);
 
         Assert.Null(result);
     }
@@ -72,16 +72,16 @@ public sealed class UnixSocketTransportTests
     /// A payload sent and then received on the same stream round-trips exactly, confirming the shared
     /// framing behaves identically to TcpTransport's for this transport too.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task SendThenReceive_RoundTrip_ReturnsOriginalPayload()
     {
         var stream = new MemoryStream();
         var transport = new UnixSocketTransport(stream);
         var original = new byte[] { 10, 20, 30, 40, 50 };
 
-        await transport.SendAsync(original);
+        await transport.SendAsync(original, TestContext.Current.CancellationToken);
         stream.Position = 0;
-        byte[]? received = await transport.ReceiveAsync();
+        byte[]? received = await transport.ReceiveAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(original, received);
     }
@@ -104,10 +104,10 @@ public sealed class UnixSocketTransportTests
         var writeLock = (SemaphoreSlim)writeLockField.GetValue(transport)!;
 
         // Simulates another in-flight SendAsync already holding the lock.
-        await writeLock.WaitAsync();
+        await writeLock.WaitAsync(TestContext.Current.CancellationToken);
 
-        Task queuedSend = transport.SendAsync(new byte[] { 1 });
-        await Task.Delay(50);
+        Task queuedSend = transport.SendAsync(new byte[] { 1 }, TestContext.Current.CancellationToken);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
 
         await transport.DisposeAsync();
 
@@ -121,7 +121,7 @@ public sealed class UnixSocketTransportTests
             // the queued send below is the thing actually under test.
         }
 
-        Task settled = await Task.WhenAny(queuedSend, Task.Delay(TimeSpan.FromSeconds(1)));
+        Task settled = await Task.WhenAny(queuedSend, Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken));
         Assert.Same(queuedSend, settled);
     }
 }

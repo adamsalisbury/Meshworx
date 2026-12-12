@@ -15,7 +15,7 @@ public sealed class PriorityOutboundQueueTests
     /// frame <see cref="PriorityOutboundQueue.ReadAllAsync"/> yields, because the high lane is drained
     /// ahead of the normal lane.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task ReadAllAsync_HighPriorityFrameQueuedAfterNormalBacklog_IsYieldedFirst()
     {
         var queue = new PriorityOutboundQueue(capacity: 100);
@@ -28,7 +28,7 @@ public sealed class PriorityOutboundQueueTests
         Assert.True(queue.TryEnqueue(MessagePriority.High, [0xFF]));
 
         using var cts = new CancellationTokenSource();
-        await using IAsyncEnumerator<byte[]> enumerator = queue.ReadAllAsync(cts.Token).GetAsyncEnumerator();
+        await using IAsyncEnumerator<byte[]> enumerator = queue.ReadAllAsync(cts.Token).GetAsyncEnumerator(TestContext.Current.CancellationToken);
 
         Assert.True(await enumerator.MoveNextAsync());
         Assert.Equal([0xFF], enumerator.Current);
@@ -39,7 +39,7 @@ public sealed class PriorityOutboundQueueTests
     /// draining still yields frames in the same strict arrival order the single pre-lane queue gave,
     /// so a caller that never opts into priority sees no change in behaviour.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task ReadAllAsync_AllNormalPriority_PreservesArrivalOrder()
     {
         var queue = new PriorityOutboundQueue(capacity: 100);
@@ -50,7 +50,7 @@ public sealed class PriorityOutboundQueueTests
         }
 
         using var cts = new CancellationTokenSource();
-        await using IAsyncEnumerator<byte[]> enumerator = queue.ReadAllAsync(cts.Token).GetAsyncEnumerator();
+        await using IAsyncEnumerator<byte[]> enumerator = queue.ReadAllAsync(cts.Token).GetAsyncEnumerator(TestContext.Current.CancellationToken);
 
         for (byte i = 0; i < 5; i++)
         {
@@ -64,7 +64,7 @@ public sealed class PriorityOutboundQueueTests
     /// progress: the anti-starvation policy guarantees the low lane one frame every full cycle, so it is
     /// serviced long before the flood itself is exhausted rather than only once every other lane empties.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task ReadAllAsync_LowPriorityFrame_IsServicedWellBeforeTheFloodDrains()
     {
         var queue = new PriorityOutboundQueue(capacity: 1000);
@@ -83,7 +83,7 @@ public sealed class PriorityOutboundQueueTests
         Assert.True(queue.TryEnqueue(MessagePriority.Low, [3]));
 
         using var cts = new CancellationTokenSource();
-        await using IAsyncEnumerator<byte[]> enumerator = queue.ReadAllAsync(cts.Token).GetAsyncEnumerator();
+        await using IAsyncEnumerator<byte[]> enumerator = queue.ReadAllAsync(cts.Token).GetAsyncEnumerator(TestContext.Current.CancellationToken);
 
         bool sawLow = false;
 
@@ -134,13 +134,13 @@ public sealed class PriorityOutboundQueueTests
         var queue = new PriorityOutboundQueue(capacity: 10);
         using var cts = new CancellationTokenSource();
 
-        IAsyncEnumerator<byte[]> enumerator = queue.ReadAllAsync(cts.Token).GetAsyncEnumerator();
+        IAsyncEnumerator<byte[]> enumerator = queue.ReadAllAsync(cts.Token).GetAsyncEnumerator(TestContext.Current.CancellationToken);
         ValueTask<bool> moveNextTask = enumerator.MoveNextAsync();
 
         await cts.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            async () => await moveNextTask.AsTask().WaitAsync(TimeSpan.FromSeconds(1)));
+            async () => await moveNextTask.AsTask().WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -161,7 +161,7 @@ public sealed class PriorityOutboundQueueTests
         }
 
         using var cts = new CancellationTokenSource();
-        await using IAsyncEnumerator<byte[]> enumerator = queue.ReadAllAsync(cts.Token).GetAsyncEnumerator();
+        await using IAsyncEnumerator<byte[]> enumerator = queue.ReadAllAsync(cts.Token).GetAsyncEnumerator(TestContext.Current.CancellationToken);
 
         for (byte i = 0; i < 20; i++)
         {
@@ -174,7 +174,7 @@ public sealed class PriorityOutboundQueueTests
         ValueTask<bool> parked = enumerator.MoveNextAsync();
         Assert.True(queue.TryEnqueue(MessagePriority.Low, [0xFF]));
 
-        Assert.True(await parked.AsTask().WaitAsync(TimeSpan.FromSeconds(1)));
+        Assert.True(await parked.AsTask().WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken));
         Assert.Equal([0xFF], enumerator.Current);
     }
 
@@ -188,12 +188,12 @@ public sealed class PriorityOutboundQueueTests
         var queue = new PriorityOutboundQueue(capacity: 10);
 
         using var cts = new CancellationTokenSource();
-        await using IAsyncEnumerator<byte[]> enumerator = queue.ReadAllAsync(cts.Token).GetAsyncEnumerator();
+        await using IAsyncEnumerator<byte[]> enumerator = queue.ReadAllAsync(cts.Token).GetAsyncEnumerator(TestContext.Current.CancellationToken);
 
         ValueTask<bool> parked = enumerator.MoveNextAsync();
         queue.Complete();
 
-        Assert.False(await parked.AsTask().WaitAsync(TimeSpan.FromSeconds(1)));
+        Assert.False(await parked.AsTask().WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -212,7 +212,7 @@ public sealed class PriorityOutboundQueueTests
 
         queue.Complete();
 
-        bool queued = await waitTask.WaitAsync(TimeSpan.FromSeconds(1));
+        bool queued = await waitTask.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
 
         Assert.False(queued);
     }
@@ -245,7 +245,7 @@ public sealed class PriorityOutboundQueueTests
     /// <see cref="CancellationTokenSource"/> rather than the graceful cancellation an in-flight caller
     /// would have observed.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task TryEnqueueAsync_QueueAlreadyDisposed_ReturnsFalseRatherThanThrowing()
     {
         var queue = new PriorityOutboundQueue(capacity: 1);

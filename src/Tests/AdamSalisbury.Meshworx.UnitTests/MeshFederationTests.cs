@@ -71,8 +71,8 @@ public sealed class MeshFederationTests
         await using var sender = CreateClient();
         await using var recipient = CreateClient();
 
-        await sender.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portA), "Sender");
-        await recipient.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portB), "Recipient");
+        await sender.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portA, TestContext.Current.CancellationToken), "Sender", cancellationToken: TestContext.Current.CancellationToken);
+        await recipient.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portB, TestContext.Current.CancellationToken), "Recipient", cancellationToken: TestContext.Current.CancellationToken);
 
         // Barrier: hub A's routing table only learns of "Recipient" once hub B's own registration has
         // propagated across the peer link — poll the lookup until it resolves rather than assuming a
@@ -88,14 +88,14 @@ public sealed class MeshFederationTests
         recipient.MessageReceived += (_, e) => receivedTcs.TrySetResult(e);
 
         byte[] payload = Encoding.UTF8.GetBytes("hello across the federation");
-        await sender.SendAsync(recipientId!.Value, payload);
+        await sender.SendAsync(recipientId!.Value, payload, TestContext.Current.CancellationToken);
 
-        MessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout);
+        MessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(sender.Id, received.SenderId);
         Assert.Equal(payload, received.Data.ToArray());
 
-        await hubA.StopAsync();
-        await hubB.StopAsync();
+        await hubA.StopAsync(TestContext.Current.CancellationToken);
+        await hubB.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -111,30 +111,30 @@ public sealed class MeshFederationTests
         await using var sender = CreateClient();
         await using var member = CreateClient();
 
-        await sender.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portA), "Sender");
-        await member.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portB), "Member");
+        await sender.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portA, TestContext.Current.CancellationToken), "Sender", cancellationToken: TestContext.Current.CancellationToken);
+        await member.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portB, TestContext.Current.CancellationToken), "Member", cancellationToken: TestContext.Current.CancellationToken);
 
-        await sender.JoinGroupAsync("federated-team");
-        await member.JoinGroupAsync("federated-team");
+        await sender.JoinGroupAsync("federated-team", TestContext.Current.CancellationToken);
+        await member.JoinGroupAsync("federated-team", TestContext.Current.CancellationToken);
 
         // Barrier: both joins have to be applied on their own hubs before the send below; a round trip
         // on each connection guarantees that.
-        await sender.GetClientIdByNameAsync("Sender");
-        await member.GetClientIdByNameAsync("Member");
+        await sender.GetClientIdByNameAsync("Sender", TestContext.Current.CancellationToken);
+        await member.GetClientIdByNameAsync("Member", TestContext.Current.CancellationToken);
 
         var receivedTcs = new TaskCompletionSource<GroupMessageReceivedEventArgs>();
         member.GroupMessageReceived += (_, e) => receivedTcs.TrySetResult(e);
 
         byte[] payload = Encoding.UTF8.GetBytes("team update, federated");
-        await sender.SendToGroupAsync("federated-team", payload);
+        await sender.SendToGroupAsync("federated-team", payload, TestContext.Current.CancellationToken);
 
-        GroupMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout);
+        GroupMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(sender.Id, received.SenderId);
         Assert.Equal("federated-team", received.GroupName);
         Assert.Equal(payload, received.Data.ToArray());
 
-        await hubA.StopAsync();
-        await hubB.StopAsync();
+        await hubA.StopAsync(TestContext.Current.CancellationToken);
+        await hubB.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -150,25 +150,25 @@ public sealed class MeshFederationTests
         await using var publisher = CreateClient();
         await using var subscriber = CreateClient();
 
-        await publisher.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portA), "Publisher");
-        await subscriber.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portB), "Subscriber");
+        await publisher.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portA, TestContext.Current.CancellationToken), "Publisher", cancellationToken: TestContext.Current.CancellationToken);
+        await subscriber.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portB, TestContext.Current.CancellationToken), "Subscriber", cancellationToken: TestContext.Current.CancellationToken);
 
-        await subscriber.SubscribeAsync("orders.#");
-        await subscriber.GetClientIdByNameAsync("Subscriber"); // barrier: subscription applied
+        await subscriber.SubscribeAsync("orders.#", TestContext.Current.CancellationToken);
+        await subscriber.GetClientIdByNameAsync("Subscriber", TestContext.Current.CancellationToken); // barrier: subscription applied
 
         var receivedTcs = new TaskCompletionSource<TopicMessageReceivedEventArgs>();
         subscriber.TopicMessageReceived += (_, e) => receivedTcs.TrySetResult(e);
 
         byte[] payload = Encoding.UTF8.GetBytes("order 42, federated");
-        await publisher.PublishAsync("orders.eu.created", payload);
+        await publisher.PublishAsync("orders.eu.created", payload, TestContext.Current.CancellationToken);
 
-        TopicMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout);
+        TopicMessageReceivedEventArgs received = await receivedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(publisher.Id, received.SenderId);
         Assert.Equal("orders.eu.created", received.Topic);
         Assert.Equal(payload, received.Data.ToArray());
 
-        await hubA.StopAsync();
-        await hubB.StopAsync();
+        await hubA.StopAsync(TestContext.Current.CancellationToken);
+        await hubB.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -182,10 +182,10 @@ public sealed class MeshFederationTests
         await using var disposeA = hubA;
 
         await using var recipient = CreateClient();
-        await recipient.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portB), "Recipient");
+        await recipient.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portB, TestContext.Current.CancellationToken), "Recipient", cancellationToken: TestContext.Current.CancellationToken);
 
         await using var sender = CreateClient();
-        await sender.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portA), "Sender");
+        await sender.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portA, TestContext.Current.CancellationToken), "Sender", cancellationToken: TestContext.Current.CancellationToken);
 
         await WaitUntilAsync(() => hubA.LinkedPeerCount == 1);
         Guid? beforeLoss = null;
@@ -197,15 +197,15 @@ public sealed class MeshFederationTests
         Assert.NotNull(beforeLoss);
 
         // Peer loss: hub B stops entirely, taking the peer link down from hub A's point of view.
-        await hubB.StopAsync();
+        await hubB.StopAsync(TestContext.Current.CancellationToken);
         await hubB.DisposeAsync();
 
         await WaitUntilAsync(() => hubA.LinkedPeerCount == 0);
 
-        Guid? afterLoss = await sender.GetClientIdByNameAsync("Recipient");
+        Guid? afterLoss = await sender.GetClientIdByNameAsync("Recipient", TestContext.Current.CancellationToken);
         Assert.Null(afterLoss);
 
-        await hubA.StopAsync();
+        await hubA.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -221,25 +221,25 @@ public sealed class MeshFederationTests
         await using var disposeB = hubB;
 
         await using var aliceOnA = CreateClient();
-        await aliceOnA.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portA), "Alice");
+        await aliceOnA.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portA, TestContext.Current.CancellationToken), "Alice", cancellationToken: TestContext.Current.CancellationToken);
 
         await using var aliceOnB = CreateClient();
-        await aliceOnB.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portB), "Alice");
+        await aliceOnB.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portB, TestContext.Current.CancellationToken), "Alice", cancellationToken: TestContext.Current.CancellationToken);
 
         await using var seekerOnA = CreateClient();
-        await seekerOnA.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portA), "Seeker");
+        await seekerOnA.ConnectAsync(await TcpTransport.ConnectAsync("127.0.0.1", portA, TestContext.Current.CancellationToken), "Seeker", cancellationToken: TestContext.Current.CancellationToken);
 
         // Barrier: give the (refused) cross-hub advertisement time to have been processed either way.
-        await seekerOnA.GetClientIdByNameAsync("Seeker");
+        await seekerOnA.GetClientIdByNameAsync("Seeker", TestContext.Current.CancellationToken);
 
-        Guid? resolved = await seekerOnA.GetClientIdByNameAsync("Alice");
+        Guid? resolved = await seekerOnA.GetClientIdByNameAsync("Alice", TestContext.Current.CancellationToken);
 
         // Hub A's own local Alice must win — a query on hub A for "Alice" can never resolve to hub B's
         // Alice while hub A has one of its own.
         Assert.Equal(aliceOnA.Id, resolved);
 
-        await hubA.StopAsync();
-        await hubB.StopAsync();
+        await hubA.StopAsync(TestContext.Current.CancellationToken);
+        await hubB.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -251,22 +251,22 @@ public sealed class MeshFederationTests
     {
         var listenerA = new TcpTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
         await using var hubA = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listenerA, allowIncomingPeerLinks: true);
-        await hubA.StartAsync();
+        await hubA.StartAsync(TestContext.Current.CancellationToken);
         int portA = ((IPEndPoint)listenerA.LocalEndPoint!).Port;
 
         var listenerB = new TcpTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
         await using var hubB = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listenerB); // allowIncomingPeerLinks defaults to false
-        await hubB.StartAsync();
+        await hubB.StartAsync(TestContext.Current.CancellationToken);
         int portB = ((IPEndPoint)listenerB.LocalEndPoint!).Port;
 
         await Assert.ThrowsAsync<InvalidOperationException>(
-            () => hubA.LinkPeerAsync(TcpTransport.ConnectAsync("127.0.0.1", portB).GetAwaiter().GetResult()));
+            () => hubA.LinkPeerAsync(TcpTransport.ConnectAsync("127.0.0.1", portB, TestContext.Current.CancellationToken).GetAwaiter().GetResult(), cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal(0, hubA.LinkedPeerCount);
         Assert.Equal(0, hubB.LinkedPeerCount);
 
-        await hubA.StopAsync();
-        await hubB.StopAsync();
+        await hubA.StopAsync(TestContext.Current.CancellationToken);
+        await hubB.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -278,7 +278,7 @@ public sealed class MeshFederationTests
     {
         var listenerA = new TcpTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
         await using var hubA = new MeshHub(new Mock<ILogger<MeshHub>>().Object, listenerA, allowIncomingPeerLinks: true);
-        await hubA.StartAsync();
+        await hubA.StartAsync(TestContext.Current.CancellationToken);
         int portA = ((IPEndPoint)listenerA.LocalEndPoint!).Port;
 
         var listenerB = new TcpTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
@@ -287,15 +287,15 @@ public sealed class MeshFederationTests
             listenerB,
             allowIncomingPeerLinks: true,
             peerAuthenticator: (_, _) => ValueTask.FromResult(false));
-        await hubB.StartAsync();
+        await hubB.StartAsync(TestContext.Current.CancellationToken);
         int portB = ((IPEndPoint)listenerB.LocalEndPoint!).Port;
 
         await Assert.ThrowsAsync<InvalidOperationException>(
-            () => hubA.LinkPeerAsync(TcpTransport.ConnectAsync("127.0.0.1", portB).GetAwaiter().GetResult()));
+            () => hubA.LinkPeerAsync(TcpTransport.ConnectAsync("127.0.0.1", portB, TestContext.Current.CancellationToken).GetAwaiter().GetResult(), cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal(0, hubB.LinkedPeerCount);
 
-        await hubA.StopAsync();
-        await hubB.StopAsync();
+        await hubA.StopAsync(TestContext.Current.CancellationToken);
+        await hubB.StopAsync(TestContext.Current.CancellationToken);
     }
 }

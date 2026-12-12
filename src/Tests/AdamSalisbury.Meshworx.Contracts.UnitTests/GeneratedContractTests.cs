@@ -87,7 +87,7 @@ public class GeneratedContractTests
             .Returns(Task.CompletedTask);
 
         var proxy = new OrderServiceProxy(client.Object, JsonMessageSerializer.Default, RecipientId);
-        await proxy.SubmitAsync(42, "WIDGET");
+        await proxy.SubmitAsync(42, "WIDGET", TestContext.Current.CancellationToken);
 
         Assert.Equal($"{OrderContract}.SubmitAsync", sentHeaders![ContractHeaderKeys.Method]);
 
@@ -126,7 +126,7 @@ public class GeneratedContractTests
 
         var proxy = new OrderServiceProxy(client.Object, JsonMessageSerializer.Default, RecipientId);
 
-        Assert.Equal(99, await proxy.GetTotalAsync(7));
+        Assert.Equal(99, await proxy.GetTotalAsync(7, TestContext.Current.CancellationToken));
         Assert.Equal($"{OrderContract}.GetTotalAsync", sentHeaders![ContractHeaderKeys.Method]);
         Assert.Equal(
             JsonMessageSerializer.Default.ContentType, sentHeaders[SerializationHeaderKeys.ContentType]);
@@ -186,7 +186,7 @@ public class GeneratedContractTests
 
         var proxy = new OrderServiceProxy(client.Object, JsonMessageSerializer.Default, RecipientId);
 
-        Assert.Equal(123, await proxy.GetTotalAsync(7));
+        Assert.Equal(123, await proxy.GetTotalAsync(7, TestContext.Current.CancellationToken));
         Assert.Equal(7, implementation.TotalRequestedFor);
     }
 
@@ -211,7 +211,7 @@ public class GeneratedContractTests
             Headers = MethodHeader($"{OrderContract}.SubmitAsync"),
         };
 
-        Assert.True(await dispatcher.TryDispatchAsync(message));
+        Assert.True(await dispatcher.TryDispatchAsync(message, TestContext.Current.CancellationToken));
         Assert.Equal((7, "BOLT"), implementation.Submitted);
     }
 
@@ -247,7 +247,7 @@ public class GeneratedContractTests
             CorrelationId = 1,
         };
 
-        Assert.True(await dispatcher.TryDispatchAsync(message));
+        Assert.True(await dispatcher.TryDispatchAsync(message, TestContext.Current.CancellationToken));
         Assert.Equal(123, JsonMessageSerializer.Default.Deserialize<int>(replyBody.Span));
     }
 
@@ -274,8 +274,8 @@ public class GeneratedContractTests
             Data = ReadOnlyMemory<byte>.Empty,
         };
 
-        Assert.False(await dispatcher.TryDispatchAsync(unknown));
-        Assert.False(await dispatcher.TryDispatchAsync(headerless));
+        Assert.False(await dispatcher.TryDispatchAsync(unknown, TestContext.Current.CancellationToken));
+        Assert.False(await dispatcher.TryDispatchAsync(headerless, TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -320,10 +320,10 @@ public class GeneratedContractTests
         var invoiceDispatcher = new InvoiceServiceDispatcher(invoices, JsonMessageSerializer.Default);
 
         Assert.Equal($"{InvoiceContract}.SubmitAsync", sentHeaders![ContractHeaderKeys.Method]);
-        Assert.False(await orderDispatcher.TryDispatchAsync(message));
+        Assert.False(await orderDispatcher.TryDispatchAsync(message, TestContext.Current.CancellationToken));
         Assert.Null(orders.Submitted);
 
-        Assert.True(await invoiceDispatcher.TryDispatchAsync(message));
+        Assert.True(await invoiceDispatcher.TryDispatchAsync(message, TestContext.Current.CancellationToken));
         Assert.Equal((99, "GBP"), invoices.Submitted);
     }
 
@@ -345,7 +345,7 @@ public class GeneratedContractTests
             Headers = MethodHeader($"{OrderContract}.SubmitAsync"),
         };
 
-        Assert.False(await dispatcher.TryDispatchAsync(message));
+        Assert.False(await dispatcher.TryDispatchAsync(message, TestContext.Current.CancellationToken));
         Assert.Null(implementation.Submitted);
     }
 
@@ -371,7 +371,7 @@ public class GeneratedContractTests
             }),
         };
 
-        Assert.False(await dispatcher.TryDispatchAsync(message));
+        Assert.False(await dispatcher.TryDispatchAsync(message, TestContext.Current.CancellationToken));
         Assert.Null(implementation.Submitted);
     }
 
@@ -396,7 +396,7 @@ public class GeneratedContractTests
             Headers = MethodHeader($"{OrderContract}.GetTotalAsync"),
         };
 
-        Assert.False(await dispatcher.TryDispatchAsync(message));
+        Assert.False(await dispatcher.TryDispatchAsync(message, TestContext.Current.CancellationToken));
         Assert.Null(implementation.TotalRequestedFor);
     }
 
@@ -432,7 +432,7 @@ public class GeneratedContractTests
             CorrelationId = 1,
         };
 
-        Assert.True(await dispatcher.TryDispatchAsync(message));
+        Assert.True(await dispatcher.TryDispatchAsync(message, TestContext.Current.CancellationToken));
         Assert.Equal("all good", JsonMessageSerializer.Default.Deserialize<string>(replyBody.Span));
     }
 
@@ -459,7 +459,7 @@ public class GeneratedContractTests
             .Returns(Task.CompletedTask);
 
         var proxy = new AwkwardContractProxy(client.Object, JsonMessageSerializer.Default, RecipientId);
-        await proxy.@event(null, 5, "not a token");
+        await proxy.@event(null, 5, "not a token", TestContext.Current.CancellationToken);
 
         var implementation = new RecordingAwkwardContract();
         var dispatcher = new AwkwardContractDispatcher(
@@ -472,7 +472,7 @@ public class GeneratedContractTests
             Headers = sentHeaders!,
         };
 
-        Assert.True(await dispatcher.TryDispatchAsync(message));
+        Assert.True(await dispatcher.TryDispatchAsync(message, TestContext.Current.CancellationToken));
         Assert.Equal((null, 5, "not a token"), implementation.Received);
     }
 

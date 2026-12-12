@@ -61,7 +61,7 @@ public sealed class MeshClientHealthCheckBuilderExtensionsTests
 
     // Registration and status mapping, against a mocked IMeshClient
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshClient_ClientConnected_ReportsHealthy()
     {
         var client = new Mock<IMeshClient>();
@@ -75,13 +75,13 @@ public sealed class MeshClientHealthCheckBuilderExtensionsTests
         await using ServiceProvider provider = services.BuildServiceProvider();
         HealthCheckService healthCheckService = provider.GetRequiredService<HealthCheckService>();
 
-        HealthReport report = await healthCheckService.CheckHealthAsync();
+        HealthReport report = await healthCheckService.CheckHealthAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(HealthStatus.Healthy, report.Status);
         Assert.True(report.Entries.ContainsKey("meshclient:Alice"));
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshClient_ClientNotConnected_ReportsUnhealthy()
     {
         var client = new Mock<IMeshClient>();
@@ -95,12 +95,12 @@ public sealed class MeshClientHealthCheckBuilderExtensionsTests
         await using ServiceProvider provider = services.BuildServiceProvider();
         HealthCheckService healthCheckService = provider.GetRequiredService<HealthCheckService>();
 
-        HealthReport report = await healthCheckService.CheckHealthAsync();
+        HealthReport report = await healthCheckService.CheckHealthAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(HealthStatus.Unhealthy, report.Status);
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshClient_CustomName_RegistersUnderThatName()
     {
         var client = new Mock<IMeshClient>();
@@ -114,7 +114,7 @@ public sealed class MeshClientHealthCheckBuilderExtensionsTests
         await using ServiceProvider provider = services.BuildServiceProvider();
         HealthCheckService healthCheckService = provider.GetRequiredService<HealthCheckService>();
 
-        HealthReport report = await healthCheckService.CheckHealthAsync();
+        HealthReport report = await healthCheckService.CheckHealthAsync(TestContext.Current.CancellationToken);
 
         Assert.True(report.Entries.ContainsKey("carol-connectivity"));
     }
@@ -124,7 +124,7 @@ public sealed class MeshClientHealthCheckBuilderExtensionsTests
     /// AddMeshClient call — must map to the registration's failure status rather than surface as an
     /// unhandled exception from the probe.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshClient_ClientNotRegistered_ReportsUnhealthyRatherThanThrowing()
     {
         var services = new ServiceCollection();
@@ -134,7 +134,7 @@ public sealed class MeshClientHealthCheckBuilderExtensionsTests
         await using ServiceProvider provider = services.BuildServiceProvider();
         HealthCheckService healthCheckService = provider.GetRequiredService<HealthCheckService>();
 
-        HealthReport report = await healthCheckService.CheckHealthAsync();
+        HealthReport report = await healthCheckService.CheckHealthAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(HealthStatus.Unhealthy, report.Status);
         Assert.Equal(HealthStatus.Unhealthy, report.Entries["meshclient:Eve"].Status);
@@ -147,7 +147,7 @@ public sealed class MeshClientHealthCheckBuilderExtensionsTests
     /// The health check flips from Unhealthy to Healthy and back to Unhealthy across a real client's
     /// connect/disconnect lifecycle, matching the acceptance criteria in issue #23.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshClient_RealClientConnectedThenDisconnected_FlipsFromUnhealthyToHealthyToUnhealthy()
     {
         var client = new MeshClient(new Mock<ILogger<MeshClient>>().Object);
@@ -161,15 +161,15 @@ public sealed class MeshClientHealthCheckBuilderExtensionsTests
         await using ServiceProvider provider = services.BuildServiceProvider();
         HealthCheckService healthCheckService = provider.GetRequiredService<HealthCheckService>();
 
-        HealthReport beforeConnect = await healthCheckService.CheckHealthAsync();
+        HealthReport beforeConnect = await healthCheckService.CheckHealthAsync(TestContext.Current.CancellationToken);
         Assert.Equal(HealthStatus.Unhealthy, beforeConnect.Status);
 
-        await client.ConnectAsync(transport.Object, "Dave");
-        HealthReport afterConnect = await healthCheckService.CheckHealthAsync();
+        await client.ConnectAsync(transport.Object, "Dave", cancellationToken: TestContext.Current.CancellationToken);
+        HealthReport afterConnect = await healthCheckService.CheckHealthAsync(TestContext.Current.CancellationToken);
         Assert.Equal(HealthStatus.Healthy, afterConnect.Status);
 
-        await client.DisconnectAsync();
-        HealthReport afterDisconnect = await healthCheckService.CheckHealthAsync();
+        await client.DisconnectAsync(TestContext.Current.CancellationToken);
+        HealthReport afterDisconnect = await healthCheckService.CheckHealthAsync(TestContext.Current.CancellationToken);
         Assert.Equal(HealthStatus.Unhealthy, afterDisconnect.Status);
     }
 }

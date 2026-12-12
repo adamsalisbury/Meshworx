@@ -52,3 +52,7 @@ jobs:
 
       - name: Test
         run: dotnet test Meshworx.slnx --configuration Release --no-build --verbosity normal
+
+      - name: Pack
+        # Packs every nuget.org package on each run, so a packaging break shows up here rather than on release day.
+        run: dotnet pack Meshworx.slnx --configuration Release --no-build --output artifacts

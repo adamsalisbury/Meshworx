@@ -89,7 +89,7 @@ public sealed class MeshClientPayloadCompressionTests
         Assert.False(raised);
         Assert.True(receiver.Client.IsConnected);
 
-        await receiver.Client.DisconnectAsync();
+        await receiver.Client.DisconnectAsync(TestContext.Current.CancellationToken);
     }
 
     // Sender-side behaviour
@@ -105,12 +105,11 @@ public sealed class MeshClientPayloadCompressionTests
         await ConnectAndCaptureAsync(fixture, sentFrames, AllAlgorithms);
 
         await Assert.ThrowsAsync<UnknownCompressionAlgorithmException>(
-            () => fixture.Client.SendAsync(
-                Guid.NewGuid(), CompressiblePayload(), DeliveryOptions.Compressed("zstd")));
+            () => fixture.Client.SendAsync(Guid.NewGuid(), CompressiblePayload(), DeliveryOptions.Compressed("zstd"), TestContext.Current.CancellationToken));
 
         Assert.Empty(sentFrames);
 
-        await fixture.Client.DisconnectAsync();
+        await fixture.Client.DisconnectAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact(Timeout = 10000)]
@@ -202,7 +201,7 @@ public sealed class MeshClientPayloadCompressionTests
         Assert.False(raised);
         Assert.True(receiver.Client.IsConnected);
 
-        await receiver.Client.DisconnectAsync();
+        await receiver.Client.DisconnectAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact(Timeout = 10000)]
@@ -219,7 +218,7 @@ public sealed class MeshClientPayloadCompressionTests
         Assert.False(raised);
         Assert.True(receiver.Client.IsConnected);
 
-        await receiver.Client.DisconnectAsync();
+        await receiver.Client.DisconnectAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact(Timeout = 10000)]
@@ -238,7 +237,7 @@ public sealed class MeshClientPayloadCompressionTests
         Assert.False(raised);
         Assert.True(receiver.Client.IsConnected);
 
-        await receiver.Client.DisconnectAsync();
+        await receiver.Client.DisconnectAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact(Timeout = 10000)]
@@ -255,14 +254,14 @@ public sealed class MeshClientPayloadCompressionTests
 
         receiver.SetupSuccessfulRegistration(ToDeliveryFrame(frame, Guid.NewGuid()));
         receiver.Client.MessageReceived += (_, e) => received.TrySetResult(e.Headers);
-        await receiver.Client.ConnectAsync(receiver.Transport.Object, "Recipient");
+        await receiver.Client.ConnectAsync(receiver.Transport.Object, "Recipient", cancellationToken: TestContext.Current.CancellationToken);
 
-        MessageHeaders headers = await received.Task.WaitAsync(WaitTimeout);
+        MessageHeaders headers = await received.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         Assert.False(headers.ContainsKey("mesh.compression"));
         Assert.False(headers.ContainsKey("mesh.compression.length"));
 
-        await receiver.Client.DisconnectAsync();
+        await receiver.Client.DisconnectAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact(Timeout = 10000)]
@@ -274,9 +273,9 @@ public sealed class MeshClientPayloadCompressionTests
         var headers = new MessageHeaders([new KeyValuePair<string, string>("mesh.compression", "br")]);
 
         await Assert.ThrowsAsync<ArgumentException>(
-            () => fixture.Client.SendAsync(Guid.NewGuid(), new byte[8], headers));
+            () => fixture.Client.SendAsync(Guid.NewGuid(), new byte[8], headers, TestContext.Current.CancellationToken));
 
-        await fixture.Client.DisconnectAsync();
+        await fixture.Client.DisconnectAsync(TestContext.Current.CancellationToken);
     }
 
     // Helpers

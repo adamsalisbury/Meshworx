@@ -21,7 +21,7 @@ public sealed class MeshClientCompressionNegotiationTests
         // and before connecting, since the advertisement is sent from inside ConnectAsync.
         fixture.SetupSuccessfulRegistration();
         CaptureFrames(fixture, sentFrames);
-        await fixture.Client.ConnectAsync(fixture.Transport.Object, "Sender");
+        await fixture.Client.ConnectAsync(fixture.Transport.Object, "Sender", cancellationToken: TestContext.Current.CancellationToken);
 
         byte[] advertisement = Assert.Single(
             sentFrames.FindAll(f => f[0] == (byte)MessageType.AdvertiseCompression));
@@ -41,7 +41,7 @@ public sealed class MeshClientCompressionNegotiationTests
 
         fixture.SetupSuccessfulRegistration();
         CaptureFrames(fixture, sentFrames);
-        await fixture.Client.ConnectAsync(fixture.Transport.Object, "Sender");
+        await fixture.Client.ConnectAsync(fixture.Transport.Object, "Sender", cancellationToken: TestContext.Current.CancellationToken);
 
         // ConnectAsync awaits the advertisement, so by the time it returns any frame there was to send
         // has been sent — nothing to wait for.
@@ -57,7 +57,7 @@ public sealed class MeshClientCompressionNegotiationTests
         fixture.SetupSuccessfulRegistrationWithNegotiatedVersion(
             (byte)(Protocol.CompressionNegotiationMinVersion - 1));
         CaptureFrames(fixture, sentFrames);
-        await fixture.Client.ConnectAsync(fixture.Transport.Object, "Sender");
+        await fixture.Client.ConnectAsync(fixture.Transport.Object, "Sender", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.DoesNotContain(sentFrames, f => f[0] == (byte)MessageType.AdvertiseCompression);
     }
@@ -76,11 +76,11 @@ public sealed class MeshClientCompressionNegotiationTests
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new IOException("advertisement failed"));
 
-        await fixture.Client.ConnectAsync(fixture.Transport.Object, "Sender");
+        await fixture.Client.ConnectAsync(fixture.Transport.Object, "Sender", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(fixture.Client.IsConnected);
 
-        await fixture.Client.DisconnectAsync();
+        await fixture.Client.DisconnectAsync(TestContext.Current.CancellationToken);
     }
 
     // Selection
@@ -138,14 +138,13 @@ public sealed class MeshClientCompressionNegotiationTests
         await ConnectAndAnswerAsync(fixture, sentFrames, [CompressionAlgorithms.Deflate]);
 
         var exception = await Assert.ThrowsAsync<UnknownCompressionAlgorithmException>(
-            () => fixture.Client.SendAsync(
-                Guid.NewGuid(), Payload(), DeliveryOptions.Compressed(CompressionAlgorithms.Brotli)));
+            () => fixture.Client.SendAsync(Guid.NewGuid(), Payload(), DeliveryOptions.Compressed(CompressionAlgorithms.Brotli), TestContext.Current.CancellationToken));
 
         Assert.Equal(CompressionAlgorithms.Brotli, exception.AlgorithmId);
         Assert.NotNull(exception.PeerId);
         Assert.Empty(sentFrames);
 
-        await fixture.Client.DisconnectAsync();
+        await fixture.Client.DisconnectAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact(Timeout = 10000)]
@@ -170,10 +169,10 @@ public sealed class MeshClientCompressionNegotiationTests
 
         fixture.SetupSuccessfulRegistrationWithNegotiatedVersion(
             (byte)(Protocol.CompressionNegotiationMinVersion - 1));
-        await fixture.Client.ConnectAsync(fixture.Transport.Object, "Sender");
+        await fixture.Client.ConnectAsync(fixture.Transport.Object, "Sender", cancellationToken: TestContext.Current.CancellationToken);
         CaptureFrames(fixture, sentFrames);
 
-        await fixture.Client.SendAsync(Guid.NewGuid(), Payload(), DeliveryOptions.Compressed());
+        await fixture.Client.SendAsync(Guid.NewGuid(), Payload(), DeliveryOptions.Compressed(), TestContext.Current.CancellationToken);
 
         byte[] frame = Assert.Single(sentFrames);
 
@@ -182,7 +181,7 @@ public sealed class MeshClientCompressionNegotiationTests
         Assert.DoesNotContain(
             sentFrames, f => f[0] == (byte)MessageType.CompressionCapabilityRequest);
 
-        await fixture.Client.DisconnectAsync();
+        await fixture.Client.DisconnectAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact(Timeout = 10000)]
@@ -196,7 +195,7 @@ public sealed class MeshClientCompressionNegotiationTests
         var sentFrames = new List<byte[]>();
 
         fixture.SetupSuccessfulRegistration();
-        await fixture.Client.ConnectAsync(fixture.Transport.Object, "Sender");
+        await fixture.Client.ConnectAsync(fixture.Transport.Object, "Sender", cancellationToken: TestContext.Current.CancellationToken);
 
         // Capture first, then the narrower throwing setup: Moq resolves a call against the last matching
         // setup, so a broad one installed afterwards would shadow this and the query would go unanswered
@@ -211,14 +210,14 @@ public sealed class MeshClientCompressionNegotiationTests
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new IOException("the capability query could not be sent"));
 
-        await fixture.Client.SendAsync(Guid.NewGuid(), Payload(), DeliveryOptions.Compressed());
+        await fixture.Client.SendAsync(Guid.NewGuid(), Payload(), DeliveryOptions.Compressed(), TestContext.Current.CancellationToken);
 
         byte[] frame = Assert.Single(
             sentFrames.FindAll(f => f[0] == (byte)MessageType.SendMessageWithHeaders));
 
         Assert.Equal(CompressionAlgorithms.Brotli, ReadHeaders(frame)["mesh.compression"]);
 
-        await fixture.Client.DisconnectAsync();
+        await fixture.Client.DisconnectAsync(TestContext.Current.CancellationToken);
     }
 
     // Caching and refresh
@@ -234,13 +233,13 @@ public sealed class MeshClientCompressionNegotiationTests
             fixture, sentFrames, [CompressionAlgorithms.Brotli], () => Interlocked.Increment(ref queries));
 
         var recipientId = Guid.NewGuid();
-        await fixture.Client.SendAsync(recipientId, Payload(), DeliveryOptions.Compressed());
-        await fixture.Client.SendAsync(recipientId, Payload(), DeliveryOptions.Compressed());
+        await fixture.Client.SendAsync(recipientId, Payload(), DeliveryOptions.Compressed(), TestContext.Current.CancellationToken);
+        await fixture.Client.SendAsync(recipientId, Payload(), DeliveryOptions.Compressed(), TestContext.Current.CancellationToken);
 
         Assert.Equal(1, queries);
         Assert.Equal(2, sentFrames.Count);
 
-        await fixture.Client.DisconnectAsync();
+        await fixture.Client.DisconnectAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact(Timeout = 10000)]
@@ -253,12 +252,12 @@ public sealed class MeshClientCompressionNegotiationTests
         await ConnectAndAnswerAsync(
             fixture, sentFrames, [CompressionAlgorithms.Brotli], () => Interlocked.Increment(ref queries));
 
-        await fixture.Client.SendAsync(Guid.NewGuid(), Payload(), DeliveryOptions.Compressed());
-        await fixture.Client.SendAsync(Guid.NewGuid(), Payload(), DeliveryOptions.Compressed());
+        await fixture.Client.SendAsync(Guid.NewGuid(), Payload(), DeliveryOptions.Compressed(), TestContext.Current.CancellationToken);
+        await fixture.Client.SendAsync(Guid.NewGuid(), Payload(), DeliveryOptions.Compressed(), TestContext.Current.CancellationToken);
 
         Assert.Equal(2, queries);
 
-        await fixture.Client.DisconnectAsync();
+        await fixture.Client.DisconnectAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact(Timeout = 10000)]
@@ -275,15 +274,15 @@ public sealed class MeshClientCompressionNegotiationTests
             fixture, sentFrames, [CompressionAlgorithms.Brotli], () => Interlocked.Increment(ref queries));
 
         var recipientId = Guid.NewGuid();
-        await fixture.Client.SendAsync(recipientId, Payload(), DeliveryOptions.Compressed());
+        await fixture.Client.SendAsync(recipientId, Payload(), DeliveryOptions.Compressed(), TestContext.Current.CancellationToken);
 
         timeProvider.Advance(TimeSpan.FromMinutes(6));
 
-        await fixture.Client.SendAsync(recipientId, Payload(), DeliveryOptions.Compressed());
+        await fixture.Client.SendAsync(recipientId, Payload(), DeliveryOptions.Compressed(), TestContext.Current.CancellationToken);
 
         Assert.Equal(2, queries);
 
-        await fixture.Client.DisconnectAsync();
+        await fixture.Client.DisconnectAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact(Timeout = 10000)]
@@ -298,17 +297,17 @@ public sealed class MeshClientCompressionNegotiationTests
             fixture, sentFrames, [CompressionAlgorithms.Brotli], () => Interlocked.Increment(ref queries));
 
         var recipientId = Guid.NewGuid();
-        await fixture.Client.SendAsync(recipientId, Payload(), DeliveryOptions.Compressed());
-        await fixture.Client.DisconnectAsync();
+        await fixture.Client.SendAsync(recipientId, Payload(), DeliveryOptions.Compressed(), TestContext.Current.CancellationToken);
+        await fixture.Client.DisconnectAsync(TestContext.Current.CancellationToken);
 
         await ConnectAndAnswerAsync(
             fixture, sentFrames, [CompressionAlgorithms.Brotli], () => Interlocked.Increment(ref queries));
 
-        await fixture.Client.SendAsync(recipientId, Payload(), DeliveryOptions.Compressed());
+        await fixture.Client.SendAsync(recipientId, Payload(), DeliveryOptions.Compressed(), TestContext.Current.CancellationToken);
 
         Assert.Equal(2, queries);
 
-        await fixture.Client.DisconnectAsync();
+        await fixture.Client.DisconnectAsync(TestContext.Current.CancellationToken);
     }
 
     // Helpers

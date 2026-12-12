@@ -14,12 +14,12 @@ public sealed class RedisHubBackplaneTests : IAsyncLifetime
 
     private ConnectionMultiplexer _connection = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         _connection = await ConnectionMultiplexer.ConnectAsync("localhost:6379,abortConnect=false");
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await _connection.DisposeAsync();
     }
@@ -36,7 +36,7 @@ public sealed class RedisHubBackplaneTests : IAsyncLifetime
         await using RedisHubBackplane backplane = CreateBackplane();
 
         var receivedTcs = new TaskCompletionSource<BackplaneMessage>();
-        await backplane.StartAsync(Guid.NewGuid(), (m, _) => { receivedTcs.TrySetResult(m); return Task.CompletedTask; });
+        await backplane.StartAsync(Guid.NewGuid(), (m, _) => { receivedTcs.TrySetResult(m); return Task.CompletedTask; }, TestContext.Current.CancellationToken);
 
         var message = new BackplaneMessage
         {
@@ -47,9 +47,9 @@ public sealed class RedisHubBackplaneTests : IAsyncLifetime
             Body = new byte[] { 42 },
         };
 
-        await backplane.PublishAsync(message);
+        await backplane.PublishAsync(message, TestContext.Current.CancellationToken);
 
-        BackplaneMessage received = await receivedTcs.Task.WaitAsync(WaitTimeout);
+        BackplaneMessage received = await receivedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(message.RecipientId, received.RecipientId);
         Assert.Equal(message.SenderId, received.SenderId);
         Assert.Equal(message.Body.ToArray(), received.Body.ToArray());
@@ -70,8 +70,8 @@ public sealed class RedisHubBackplaneTests : IAsyncLifetime
 
         var receivedByA = new TaskCompletionSource<BackplaneMessage>();
         var receivedByB = new TaskCompletionSource<BackplaneMessage>();
-        await backplaneA.StartAsync(Guid.NewGuid(), (m, _) => { receivedByA.TrySetResult(m); return Task.CompletedTask; });
-        await backplaneB.StartAsync(Guid.NewGuid(), (m, _) => { receivedByB.TrySetResult(m); return Task.CompletedTask; });
+        await backplaneA.StartAsync(Guid.NewGuid(), (m, _) => { receivedByA.TrySetResult(m); return Task.CompletedTask; }, TestContext.Current.CancellationToken);
+        await backplaneB.StartAsync(Guid.NewGuid(), (m, _) => { receivedByB.TrySetResult(m); return Task.CompletedTask; }, TestContext.Current.CancellationToken);
 
         await backplaneA.PublishAsync(new BackplaneMessage
         {
@@ -80,10 +80,10 @@ public sealed class RedisHubBackplaneTests : IAsyncLifetime
             Topic = "orders.created",
             SenderId = Guid.NewGuid(),
             Body = ReadOnlyMemory<byte>.Empty,
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await receivedByA.Task.WaitAsync(WaitTimeout);
-        await receivedByB.Task.WaitAsync(WaitTimeout);
+        await receivedByA.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
+        await receivedByB.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -94,10 +94,10 @@ public sealed class RedisHubBackplaneTests : IAsyncLifetime
 
         var stoppedReceived = new TaskCompletionSource<BackplaneMessage>();
         var stillReceived = new TaskCompletionSource<BackplaneMessage>();
-        await backplane.StartAsync(stoppedId, (m, _) => { stoppedReceived.TrySetResult(m); return Task.CompletedTask; });
-        await backplane.StartAsync(Guid.NewGuid(), (m, _) => { stillReceived.TrySetResult(m); return Task.CompletedTask; });
+        await backplane.StartAsync(stoppedId, (m, _) => { stoppedReceived.TrySetResult(m); return Task.CompletedTask; }, TestContext.Current.CancellationToken);
+        await backplane.StartAsync(Guid.NewGuid(), (m, _) => { stillReceived.TrySetResult(m); return Task.CompletedTask; }, TestContext.Current.CancellationToken);
 
-        await backplane.StopAsync(stoppedId);
+        await backplane.StopAsync(stoppedId, TestContext.Current.CancellationToken);
 
         await backplane.PublishAsync(new BackplaneMessage
         {
@@ -105,9 +105,9 @@ public sealed class RedisHubBackplaneTests : IAsyncLifetime
             Kind = BackplaneMessageKind.Direct,
             SenderId = Guid.NewGuid(),
             Body = ReadOnlyMemory<byte>.Empty,
-        });
+        }, TestContext.Current.CancellationToken);
 
-        await stillReceived.Task.WaitAsync(WaitTimeout);
+        await stillReceived.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.False(stoppedReceived.Task.IsCompleted, "A stopped instance still received a published message.");
     }
 
@@ -117,8 +117,8 @@ public sealed class RedisHubBackplaneTests : IAsyncLifetime
         await using RedisHubBackplane backplane = CreateBackplane();
         Guid clientId = Guid.NewGuid();
 
-        await backplane.RegisterClientAsync("Alice", clientId);
-        Guid? resolved = await backplane.TryResolveClientAsync("Alice");
+        await backplane.RegisterClientAsync("Alice", clientId, TestContext.Current.CancellationToken);
+        Guid? resolved = await backplane.TryResolveClientAsync("Alice", TestContext.Current.CancellationToken);
 
         Assert.Equal(clientId, resolved);
     }
@@ -127,11 +127,11 @@ public sealed class RedisHubBackplaneTests : IAsyncLifetime
     public async Task UnregisterClientAsync_RemovesTheDirectoryEntry()
     {
         await using RedisHubBackplane backplane = CreateBackplane();
-        await backplane.RegisterClientAsync("Alice", Guid.NewGuid());
+        await backplane.RegisterClientAsync("Alice", Guid.NewGuid(), TestContext.Current.CancellationToken);
 
-        await backplane.UnregisterClientAsync("Alice");
+        await backplane.UnregisterClientAsync("Alice", TestContext.Current.CancellationToken);
 
-        Assert.Null(await backplane.TryResolveClientAsync("Alice"));
+        Assert.Null(await backplane.TryResolveClientAsync("Alice", TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public sealed class RedisHubBackplaneTests : IAsyncLifetime
     {
         await using RedisHubBackplane backplane = CreateBackplane();
 
-        Assert.Null(await backplane.TryResolveClientAsync("Nobody"));
+        Assert.Null(await backplane.TryResolveClientAsync("Nobody", TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -150,9 +150,9 @@ public sealed class RedisHubBackplaneTests : IAsyncLifetime
         await using var backplaneB = new RedisHubBackplane(_connection, $"meshworx:test:{Guid.NewGuid():N}", directoryKey);
 
         Guid clientId = Guid.NewGuid();
-        await backplaneA.RegisterClientAsync("Bob", clientId);
+        await backplaneA.RegisterClientAsync("Bob", clientId, TestContext.Current.CancellationToken);
 
-        Guid? resolvedFromB = await backplaneB.TryResolveClientAsync("Bob");
+        Guid? resolvedFromB = await backplaneB.TryResolveClientAsync("Bob", TestContext.Current.CancellationToken);
 
         Assert.Equal(clientId, resolvedFromB);
     }

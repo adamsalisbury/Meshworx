@@ -54,7 +54,7 @@ public sealed class MeshHubMetricsTests
         using var capture = new MetricsCapture<int>(
             fixture.Hub.GetMeterForTesting(), "meshworx.hub.clients.connected");
 
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
         var client = await fixture.RegisterClientAsync();
 
         Assert.Contains(1, capture.Values);
@@ -68,9 +68,9 @@ public sealed class MeshHubMetricsTests
             .Returns(ValueTask.CompletedTask);
 
         client.Disconnect();
-        await disposedTcs.Task.WaitAsync(WaitTimeout);
+        await disposedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -83,7 +83,7 @@ public sealed class MeshHubMetricsTests
         using var capture = new MetricsCapture<int>(
             fixture.Hub.GetMeterForTesting(), "meshworx.hub.clients.connected");
 
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
         var client = await fixture.RegisterClientAsync();
 
         var disposedTcs = new TaskCompletionSource();
@@ -92,11 +92,11 @@ public sealed class MeshHubMetricsTests
             .Returns(ValueTask.CompletedTask);
 
         client.Disconnect();
-        await disposedTcs.Task.WaitAsync(WaitTimeout);
+        await disposedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         Assert.Contains(-1, capture.Values);
 
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     // RouteMessage (direct)
@@ -114,7 +114,7 @@ public sealed class MeshHubMetricsTests
         using var bytesCapture = new MetricsCapture<long>(
             fixture.Hub.GetMeterForTesting(), "meshworx.hub.bytes.routed");
 
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
         var sender = await fixture.RegisterClientAsync("Sender");
         var recipient = await fixture.RegisterClientAsync("Recipient");
 
@@ -126,7 +126,7 @@ public sealed class MeshHubMetricsTests
         byte[] messageContent = [10, 20, 30];
         sender.DisconnectTcs.SetResult(MeshHubFixture.CreateDirectMessage(recipient.Id, messageContent));
 
-        await deliveredTcs.Task.WaitAsync(WaitTimeout);
+        await deliveredTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         Assert.Contains(1L, routedCapture.Values);
         int routedIndex = routedCapture.Values.ToList().IndexOf(1L);
@@ -137,7 +137,7 @@ public sealed class MeshHubMetricsTests
         Assert.Equal("direct", TagValue(bytesCapture.Tags[bytesIndex], "direction"));
 
         recipient.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -151,7 +151,7 @@ public sealed class MeshHubMetricsTests
         using var droppedCapture = new MetricsCapture<long>(
             fixture.Hub.GetMeterForTesting(), "meshworx.hub.messages.dropped");
 
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
         var client = await fixture.RegisterClientAsync();
 
         var disposedTcs = new TaskCompletionSource();
@@ -160,13 +160,13 @@ public sealed class MeshHubMetricsTests
             .Returns(ValueTask.CompletedTask);
 
         client.DisconnectTcs.SetResult(MeshHubFixture.CreateDirectMessage(Guid.NewGuid(), [1, 2, 3]));
-        await disposedTcs.Task.WaitAsync(WaitTimeout);
+        await disposedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         Assert.Contains(1L, droppedCapture.Values);
         int droppedIndex = droppedCapture.Values.ToList().IndexOf(1L);
         Assert.Equal("unknown-recipient", TagValue(droppedCapture.Tags[droppedIndex], "reason"));
 
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -180,7 +180,7 @@ public sealed class MeshHubMetricsTests
         using var droppedCapture = new MetricsCapture<long>(
             fixture.Hub.GetMeterForTesting(), "meshworx.hub.messages.dropped");
 
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
         var sender = await fixture.RegisterMultiMessageClientAsync("Sender");
         var recipient = await fixture.RegisterClientAsync("Recipient");
 
@@ -196,7 +196,7 @@ public sealed class MeshHubMetricsTests
             .Returns(blockedSendTcs.Task);
 
         Assert.True(fixture.Hub.TryQueueRawFrameForTesting(recipient.Id, [0xFF]));
-        await sendCalledTcs.Task.WaitAsync(WaitTimeout);
+        await sendCalledTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         // The send loop has now dequeued that one frame and is stuck delivering it, so nothing else will
         // read from the queue until blockedSendTcs is released below. Fill it to capacity.
@@ -229,9 +229,9 @@ public sealed class MeshHubMetricsTests
             .Returns(ValueTask.CompletedTask);
 
         recipient.Disconnect();
-        await disposedTcs.Task.WaitAsync(WaitTimeout);
+        await disposedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     // Backpressure signalling (#30)
@@ -246,7 +246,7 @@ public sealed class MeshHubMetricsTests
     public async Task RouteMessage_RecipientQueueFull_RaisesQueueSaturatedEvent()
     {
         var fixture = new MeshHubFixture();
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
         var sender = await fixture.RegisterMultiMessageClientAsync("Sender");
         var recipient = await fixture.RegisterClientAsync("Recipient");
 
@@ -261,7 +261,7 @@ public sealed class MeshHubMetricsTests
             .Returns(blockedSendTcs.Task);
 
         Assert.True(fixture.Hub.TryQueueRawFrameForTesting(recipient.Id, [0xFF]));
-        await sendCalledTcs.Task.WaitAsync(WaitTimeout);
+        await sendCalledTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         for (int i = 0; i < MeshHub.OutboundQueueCapacityForTesting; i++)
         {
@@ -270,7 +270,7 @@ public sealed class MeshHubMetricsTests
 
         sender.EnqueueMessage(MeshHubFixture.CreateDirectMessage(recipient.Id, [1]));
 
-        QueueSaturatedEventArgs saturated = await saturatedTcs.Task.WaitAsync(WaitTimeout);
+        QueueSaturatedEventArgs saturated = await saturatedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(sender.Id, saturated.SenderId);
         Assert.Equal(recipient.Id, saturated.RecipientId);
 
@@ -282,9 +282,9 @@ public sealed class MeshHubMetricsTests
             .Returns(ValueTask.CompletedTask);
 
         recipient.Disconnect();
-        await disposedTcs.Task.WaitAsync(WaitTimeout);
+        await disposedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -296,7 +296,7 @@ public sealed class MeshHubMetricsTests
     public async Task RouteMessage_RecipientQueueFull_DefaultDoesNotNotifySenderOverTheWire()
     {
         var fixture = new MeshHubFixture();
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
         var sender = await fixture.RegisterMultiMessageClientAsync("Sender");
         var senderFrames = new FrameRecorder(sender.Transport);
         var recipient = await fixture.RegisterClientAsync("Recipient");
@@ -308,7 +308,7 @@ public sealed class MeshHubMetricsTests
             .Returns(blockedSendTcs.Task);
 
         Assert.True(fixture.Hub.TryQueueRawFrameForTesting(recipient.Id, [0xFF]));
-        await sendCalledTcs.Task.WaitAsync(WaitTimeout);
+        await sendCalledTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         for (int i = 0; i < MeshHub.OutboundQueueCapacityForTesting; i++)
         {
@@ -331,7 +331,7 @@ public sealed class MeshHubMetricsTests
         await WaitUntilAsync(() => droppedCapture.Values.Count > 0, WaitTimeout);
 
         sender.EnqueueMessage(MeshHubFixture.CreateDirectMessage(second.Id, [9]));
-        await secondFrames.WaitForAsync(f => f.Length > 0 && f[0] == 0x03).WaitAsync(WaitTimeout); // DeliverMessage
+        await secondFrames.WaitForAsync(f => f.Length > 0 && f[0] == 0x03).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken); // DeliverMessage
 
         int droppedIndex = droppedCapture.Values.ToList().IndexOf(1L);
         Assert.Equal("queue-full", TagValue(droppedCapture.Tags[droppedIndex], "reason"));
@@ -345,10 +345,10 @@ public sealed class MeshHubMetricsTests
             .Returns(ValueTask.CompletedTask);
 
         recipient.Disconnect();
-        await disposedTcs.Task.WaitAsync(WaitTimeout);
+        await disposedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         second.Disconnect();
 
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -359,7 +359,7 @@ public sealed class MeshHubMetricsTests
     public async Task RouteMessage_RecipientQueueFull_NotifyEnabled_SendsQueueSaturatedFrameToSender()
     {
         var fixture = new MeshHubFixture(notifyOnQueueSaturation: true);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
         var sender = await fixture.RegisterMultiMessageClientAsync("Sender");
         var recipient = await fixture.RegisterClientAsync("Recipient");
         var senderFrames = new FrameRecorder(sender.Transport);
@@ -371,7 +371,7 @@ public sealed class MeshHubMetricsTests
             .Returns(blockedSendTcs.Task);
 
         Assert.True(fixture.Hub.TryQueueRawFrameForTesting(recipient.Id, [0xFF]));
-        await sendCalledTcs.Task.WaitAsync(WaitTimeout);
+        await sendCalledTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         for (int i = 0; i < MeshHub.OutboundQueueCapacityForTesting; i++)
         {
@@ -381,7 +381,7 @@ public sealed class MeshHubMetricsTests
         sender.EnqueueMessage(MeshHubFixture.CreateDirectMessage(recipient.Id, [1]));
 
         byte[] nack = await senderFrames.WaitForAsync(f => f.Length > 0 && f[0] == 0x15) // QueueSaturated
-            .WaitAsync(WaitTimeout);
+            .WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         Assert.Equal(recipient.Id, new Guid(nack.AsSpan(1, 16)));
 
@@ -393,9 +393,9 @@ public sealed class MeshHubMetricsTests
             .Returns(ValueTask.CompletedTask);
 
         recipient.Disconnect();
-        await disposedTcs.Task.WaitAsync(WaitTimeout);
+        await disposedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -408,7 +408,7 @@ public sealed class MeshHubMetricsTests
     public async Task BroadcastMessage_RecipientQueueFull_NotifyEnabled_RaisesEventButSendsNoFrame()
     {
         var fixture = new MeshHubFixture(notifyOnQueueSaturation: true);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
         var sender = await fixture.RegisterMultiMessageClientAsync("Sender");
         var senderFrames = new FrameRecorder(sender.Transport);
         var recipient = await fixture.RegisterClientAsync("Recipient");
@@ -424,7 +424,7 @@ public sealed class MeshHubMetricsTests
             .Returns(blockedSendTcs.Task);
 
         Assert.True(fixture.Hub.TryQueueRawFrameForTesting(recipient.Id, [0xFF]));
-        await sendCalledTcs.Task.WaitAsync(WaitTimeout);
+        await sendCalledTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         for (int i = 0; i < MeshHub.OutboundQueueCapacityForTesting; i++)
         {
@@ -438,7 +438,7 @@ public sealed class MeshHubMetricsTests
 
         // The hub-side event still fires, naming the saturated recipient — the operator is trusted with
         // that; only the wire notification is withheld.
-        QueueSaturatedEventArgs saturated = await saturatedTcs.Task.WaitAsync(WaitTimeout);
+        QueueSaturatedEventArgs saturated = await saturatedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(recipient.Id, saturated.RecipientId);
 
         // A directly addressed send to a third client afterwards, on the same connection, is delivered —
@@ -447,7 +447,7 @@ public sealed class MeshHubMetricsTests
         var third = await fixture.RegisterClientAsync("Third");
         var thirdFrames = new FrameRecorder(third.Transport);
         sender.EnqueueMessage(MeshHubFixture.CreateDirectMessage(third.Id, [9]));
-        await thirdFrames.WaitForAsync(f => f.Length > 0 && f[0] == 0x03).WaitAsync(WaitTimeout);
+        await thirdFrames.WaitForAsync(f => f.Length > 0 && f[0] == 0x03).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         Assert.DoesNotContain(senderFrames.Frames, f => f.Length > 0 && f[0] == 0x15); // QueueSaturated
 
@@ -459,10 +459,10 @@ public sealed class MeshHubMetricsTests
             .Returns(ValueTask.CompletedTask);
 
         recipient.Disconnect();
-        await disposedTcs.Task.WaitAsync(WaitTimeout);
+        await disposedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         third.Disconnect();
 
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -475,7 +475,7 @@ public sealed class MeshHubMetricsTests
     public async Task RouteMessageWithHeaders_AwaitCapacityRequested_DeliversOnceSlowConsumerDrainsASlot()
     {
         var fixture = new MeshHubFixture(backpressureAwaitTimeout: TimeSpan.FromSeconds(30));
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
         var sender = await fixture.RegisterMultiMessageClientAsync("Sender");
         var recipient = await fixture.RegisterClientAsync("Recipient", versionMin: 5, versionMax: 5);
 
@@ -503,7 +503,7 @@ public sealed class MeshHubMetricsTests
             });
 
         Assert.True(fixture.Hub.TryQueueRawFrameForTesting(recipient.Id, [0xFF]));
-        await sendCalledTcs.Task.WaitAsync(WaitTimeout);
+        await sendCalledTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         for (int i = 0; i < MeshHub.OutboundQueueCapacityForTesting; i++)
         {
@@ -514,20 +514,20 @@ public sealed class MeshHubMetricsTests
         sender.EnqueueMessage(MeshHubFixture.CreateDirectMessageWithHeaders(recipient.Id, headers, [42]));
 
         // Give the awaited write every opportunity to (wrongly) resolve as a drop before capacity frees.
-        await Task.Delay(ShortGrace);
+        await Task.Delay(ShortGrace, TestContext.Current.CancellationToken);
         Assert.Empty(droppedCapture.Values);
 
         // Free exactly one slot; the awaited write should claim it and the message should be delivered.
         releaseTcs.TrySetResult();
 
-        byte[] delivered = await deliveredTcs.Task.WaitAsync(WaitTimeout);
+        byte[] delivered = await deliveredTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         int headerLength = BinaryPrimitives.ReadUInt16BigEndian(delivered.AsSpan(17, 2));
         Assert.Equal(new byte[] { 42 }, delivered[(19 + headerLength)..]);
         Assert.Empty(droppedCapture.Values);
 
         recipient.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -539,7 +539,7 @@ public sealed class MeshHubMetricsTests
     public async Task RouteMessageWithHeaders_AwaitCapacityRequested_FallsBackToDropAfterTimeout()
     {
         var fixture = new MeshHubFixture(backpressureAwaitTimeout: ShortGrace);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
         var sender = await fixture.RegisterMultiMessageClientAsync("Sender");
         var recipient = await fixture.RegisterClientAsync("Recipient", versionMin: 5, versionMax: 5);
 
@@ -553,7 +553,7 @@ public sealed class MeshHubMetricsTests
             .Returns(blockedSendTcs.Task);
 
         Assert.True(fixture.Hub.TryQueueRawFrameForTesting(recipient.Id, [0xFF]));
-        await sendCalledTcs.Task.WaitAsync(WaitTimeout);
+        await sendCalledTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         for (int i = 0; i < MeshHub.OutboundQueueCapacityForTesting; i++)
         {
@@ -575,9 +575,9 @@ public sealed class MeshHubMetricsTests
             .Returns(ValueTask.CompletedTask);
 
         recipient.Disconnect();
-        await disposedTcs.Task.WaitAsync(WaitTimeout);
+        await disposedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     // BroadcastMessage
@@ -594,7 +594,7 @@ public sealed class MeshHubMetricsTests
         using var routedCapture = new MetricsCapture<long>(
             fixture.Hub.GetMeterForTesting(), "meshworx.hub.messages.routed");
 
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
         var sender = await fixture.RegisterMultiMessageClientAsync("Sender");
         var first = await fixture.RegisterClientAsync("First");
         var second = await fixture.RegisterClientAsync("Second");
@@ -610,7 +610,7 @@ public sealed class MeshHubMetricsTests
         messageContent.CopyTo(broadcastFrame, 1);
         sender.EnqueueMessage(broadcastFrame);
 
-        await secondTcs.Task.WaitAsync(WaitTimeout);
+        await secondTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         var broadcastMeasurements = routedCapture.Tags
             .Select((tags, index) => (Value: routedCapture.Values[index], Tags: tags))
@@ -623,7 +623,7 @@ public sealed class MeshHubMetricsTests
         sender.Disconnect();
         first.Disconnect();
         second.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -638,7 +638,7 @@ public sealed class MeshHubMetricsTests
         using var routedCapture = new MetricsCapture<long>(
             fixture.Hub.GetMeterForTesting(), "meshworx.hub.messages.routed");
 
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
         var sender = await fixture.RegisterMultiMessageClientAsync("Sender");
         var senderFrames = new FrameRecorder(sender.Transport);
 
@@ -651,12 +651,12 @@ public sealed class MeshHubMetricsTests
         // Barrier: a lookup processed after the broadcast on the same connection proves the broadcast
         // itself has already been handled, since the hub processes one client's frames in order.
         sender.EnqueueMessage(MeshHubFixture.CreateLookupRequest(0, "Sender"));
-        await senderFrames.WaitForAsync(f => f[0] == 0x07).WaitAsync(WaitTimeout); // ClientLookupResponse
+        await senderFrames.WaitForAsync(f => f[0] == 0x07).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken); // ClientLookupResponse
 
         Assert.DoesNotContain(routedCapture.Tags, tags => TagValue(tags, "direction") == "broadcast");
 
         sender.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     // SendToGroup
@@ -687,7 +687,7 @@ public sealed class MeshHubMetricsTests
         using var bytesCapture = new MetricsCapture<long>(
             fixture.Hub.GetMeterForTesting(), "meshworx.hub.bytes.routed");
 
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
         var sender = await fixture.RegisterMultiMessageClientAsync("Sender");
         var member = await fixture.RegisterMultiMessageClientAsync("Member");
         var senderFrames = new FrameRecorder(sender.Transport);
@@ -703,7 +703,7 @@ public sealed class MeshHubMetricsTests
         byte[] messageContent = [7, 8, 9];
         sender.EnqueueMessage(MeshHubFixture.CreateGroupMessage("room", messageContent));
 
-        await memberFrames.WaitForAsync(f => f[0] == 0x0F).WaitAsync(WaitTimeout); // DeliverGroupMessage
+        await memberFrames.WaitForAsync(f => f[0] == 0x0F).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken); // DeliverGroupMessage
 
         Assert.Contains(1L, routedCapture.Values);
         int routedIndex = routedCapture.Values.ToList().IndexOf(1L);
@@ -715,7 +715,7 @@ public sealed class MeshHubMetricsTests
 
         member.Disconnect();
         sender.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     // Observable gauge
@@ -731,7 +731,7 @@ public sealed class MeshHubMetricsTests
         using var depthCapture = new MetricsCapture<int>(
             fixture.Hub.GetMeterForTesting(), "meshworx.hub.outbound_queue.depth");
 
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
         var recipient = await fixture.RegisterClientAsync("Recipient");
 
         // Racing queued writes against the recipient's background send loop to keep some of them sitting
@@ -745,7 +745,7 @@ public sealed class MeshHubMetricsTests
             .Returns(blockedSendTcs.Task);
 
         Assert.True(fixture.Hub.TryQueueRawFrameForTesting(recipient.Id, [0xFF]));
-        await sendCalledTcs.Task.WaitAsync(WaitTimeout);
+        await sendCalledTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         for (int i = 0; i < 10; i++)
         {
@@ -768,9 +768,9 @@ public sealed class MeshHubMetricsTests
             .Returns(ValueTask.CompletedTask);
 
         recipient.Disconnect();
-        await disposedTcs.Task.WaitAsync(WaitTimeout);
+        await disposedTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -789,7 +789,7 @@ public sealed class MeshHubMetricsTests
         using var droppedCapture = new MetricsCapture<long>(
             fixture.Hub.GetMeterForTesting(), "meshworx.hub.messages.dropped");
 
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
         var sender = await fixture.RegisterMultiMessageClientAsync("Sender");
         await fixture.RegisterClientAsync("Recipient");
 

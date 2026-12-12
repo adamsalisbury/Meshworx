@@ -66,13 +66,13 @@ public sealed class WebSocketTransportListenerTests
     /// <summary>
     /// When StartAsync is called on a listener that is already running, an InvalidOperationException is thrown.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task StartAsync_AlreadyRunning_ThrowsInvalidOperationException()
     {
         var listener = new WebSocketTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => listener.StartAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => listener.StartAsync(TestContext.Current.CancellationToken));
 
         await listener.DisposeAsync().ConfigureAwait(false);
     }
@@ -80,12 +80,12 @@ public sealed class WebSocketTransportListenerTests
     /// <summary>
     /// When AcceptAsync is called before the listener has been started, an InvalidOperationException is thrown.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AcceptAsync_NotStarted_ThrowsInvalidOperationException()
     {
         var listener = new WebSocketTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => listener.AcceptAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => listener.AcceptAsync(TestContext.Current.CancellationToken));
 
         await listener.DisposeAsync().ConfigureAwait(false);
     }
@@ -94,39 +94,39 @@ public sealed class WebSocketTransportListenerTests
     /// When DisposeAsync is called on a started listener, a subsequent accept reports the disposal
     /// rather than hanging or reporting the listener as never started.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task DisposeAsync_AfterStart_AcceptAsyncThrowsObjectDisposedException()
     {
         var listener = new WebSocketTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
 
         await listener.DisposeAsync();
 
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync());
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>
     /// A disposed listener stays disposed rather than being restartable.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task StartAsync_AfterDispose_ThrowsObjectDisposedException()
     {
         var listener = new WebSocketTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         await listener.DisposeAsync().ConfigureAwait(false);
 
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.StartAsync());
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.StartAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>
     /// DisposeAsync is safe to call more than once.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task DisposeAsync_CalledTwice_DoesNotThrow()
     {
         var listener = new WebSocketTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         await listener.DisposeAsync().ConfigureAwait(false);
         await listener.DisposeAsync().ConfigureAwait(false);
@@ -142,7 +142,7 @@ public sealed class WebSocketTransportListenerTests
         const int disposers = 8;
 
         var listener = new WebSocketTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         using var start = new SemaphoreSlim(0, disposers);
         var disposals = new Task[disposers];
@@ -153,14 +153,14 @@ public sealed class WebSocketTransportListenerTests
             {
                 await start.WaitAsync().ConfigureAwait(false);
                 await listener.DisposeAsync().ConfigureAwait(false);
-            });
+            }, TestContext.Current.CancellationToken);
         }
 
         start.Release(disposers);
 
         await Task.WhenAll(disposals).ConfigureAwait(false);
 
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync());
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -180,21 +180,21 @@ public sealed class WebSocketTransportListenerTests
         for (int attempt = 0; attempt < attempts; attempt++)
         {
             var listener = new WebSocketTransportListener(new IPEndPoint(IPAddress.Loopback, 0));
-            await listener.StartAsync().ConfigureAwait(false);
+            await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
             using var released = new SemaphoreSlim(0, 2);
 
             Task<Exception?> acceptTask = Task.Run<Exception?>(async () =>
             {
                 await released.WaitAsync().ConfigureAwait(false);
-                return await Record.ExceptionAsync(() => listener.AcceptAsync()).ConfigureAwait(false);
+                return await Record.ExceptionAsync(() => listener.AcceptAsync(TestContext.Current.CancellationToken)).ConfigureAwait(false);
             });
 
             Task disposeTask = Task.Run(async () =>
             {
                 await released.WaitAsync().ConfigureAwait(false);
                 await listener.DisposeAsync().ConfigureAwait(false);
-            });
+            }, TestContext.Current.CancellationToken);
 
             released.Release(2);
 

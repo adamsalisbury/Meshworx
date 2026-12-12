@@ -88,15 +88,15 @@ public sealed class QuicTransportListenerTests
 
         if (!System.Net.Quic.QuicListener.IsSupported)
         {
-            await Assert.ThrowsAsync<PlatformNotSupportedException>(() => listener.StartAsync());
+            await Assert.ThrowsAsync<PlatformNotSupportedException>(() => listener.StartAsync(TestContext.Current.CancellationToken));
             return;
         }
 
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         try
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(() => listener.StartAsync());
+            await Assert.ThrowsAsync<InvalidOperationException>(() => listener.StartAsync(TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -174,12 +174,12 @@ public sealed class QuicTransportListenerTests
     /// <summary>
     /// When AcceptAsync is called before the listener has been started, an InvalidOperationException is thrown.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AcceptAsync_NotStarted_ThrowsInvalidOperationException()
     {
         var listener = new QuicTransportListener(new IPEndPoint(IPAddress.Loopback, 0), CreateTlsOptions());
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => listener.AcceptAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => listener.AcceptAsync(TestContext.Current.CancellationToken));
 
         await listener.DisposeAsync().ConfigureAwait(false);
     }
@@ -201,11 +201,11 @@ public sealed class QuicTransportListenerTests
             return;
         }
 
-        await listener.StartAsync();
+        await listener.StartAsync(TestContext.Current.CancellationToken);
 
         await listener.DisposeAsync();
 
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync());
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -221,7 +221,7 @@ public sealed class QuicTransportListenerTests
 
         await listener.DisposeAsync().ConfigureAwait(false);
 
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.StartAsync());
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.StartAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -237,7 +237,7 @@ public sealed class QuicTransportListenerTests
 
         if (System.Net.Quic.QuicListener.IsSupported)
         {
-            await listener.StartAsync().ConfigureAwait(false);
+            await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
         }
 
         await listener.DisposeAsync().ConfigureAwait(false);
@@ -262,7 +262,7 @@ public sealed class QuicTransportListenerTests
         var listener = new QuicTransportListener(
             new IPEndPoint(IPAddress.Loopback, 0),
             new SslServerAuthenticationOptions { ServerCertificate = certificate });
-        await listener.StartAsync().ConfigureAwait(false);
+        await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
         using var start = new SemaphoreSlim(0, disposers);
         var disposals = new Task[disposers];
@@ -273,14 +273,14 @@ public sealed class QuicTransportListenerTests
             {
                 await start.WaitAsync().ConfigureAwait(false);
                 await listener.DisposeAsync().ConfigureAwait(false);
-            });
+            }, TestContext.Current.CancellationToken);
         }
 
         start.Release(disposers);
 
         await Task.WhenAll(disposals).ConfigureAwait(false);
 
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync());
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -309,21 +309,21 @@ public sealed class QuicTransportListenerTests
             var listener = new QuicTransportListener(
                 new IPEndPoint(IPAddress.Loopback, 0),
                 new SslServerAuthenticationOptions { ServerCertificate = certificate });
-            await listener.StartAsync().ConfigureAwait(false);
+            await listener.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(false);
 
             using var released = new SemaphoreSlim(0, 2);
 
             Task<Exception?> acceptTask = Task.Run<Exception?>(async () =>
             {
                 await released.WaitAsync().ConfigureAwait(false);
-                return await Record.ExceptionAsync(() => listener.AcceptAsync()).ConfigureAwait(false);
+                return await Record.ExceptionAsync(() => listener.AcceptAsync(TestContext.Current.CancellationToken)).ConfigureAwait(false);
             });
 
             Task disposeTask = Task.Run(async () =>
             {
                 await released.WaitAsync().ConfigureAwait(false);
                 await listener.DisposeAsync().ConfigureAwait(false);
-            });
+            }, TestContext.Current.CancellationToken);
 
             released.Release(2);
 
@@ -371,14 +371,14 @@ public sealed class QuicTransportListenerTests
             Task<Exception?> startTask = Task.Run<Exception?>(async () =>
             {
                 await released.WaitAsync().ConfigureAwait(false);
-                return await Record.ExceptionAsync(() => listener.StartAsync()).ConfigureAwait(false);
+                return await Record.ExceptionAsync(() => listener.StartAsync(TestContext.Current.CancellationToken)).ConfigureAwait(false);
             });
 
             Task disposeTask = Task.Run(async () =>
             {
                 await released.WaitAsync().ConfigureAwait(false);
                 await listener.DisposeAsync().ConfigureAwait(false);
-            });
+            }, TestContext.Current.CancellationToken);
 
             released.Release(2);
 
@@ -393,7 +393,7 @@ public sealed class QuicTransportListenerTests
                 Assert.IsType<ObjectDisposedException>(startException);
             }
 
-            await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync());
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => listener.AcceptAsync(TestContext.Current.CancellationToken));
 
             // Idempotent regardless of which side of the race published state that needs tearing down.
             await listener.DisposeAsync().ConfigureAwait(false);

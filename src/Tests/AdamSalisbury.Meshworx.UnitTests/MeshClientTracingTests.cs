@@ -50,7 +50,7 @@ public class MeshClientTracingTests
             .Callback<ReadOnlyMemory<byte>, CancellationToken>((frame, _) => sentFrame = frame.ToArray())
             .Returns(Task.CompletedTask);
 
-        await fixture.Client.SendAsync(Guid.NewGuid(), new byte[] { 1, 2, 3 });
+        await fixture.Client.SendAsync(Guid.NewGuid(), new byte[] { 1, 2, 3 }, TestContext.Current.CancellationToken);
 
         MessageHeaders headers = ReadDirectSendHeaders(sentFrame!);
 
@@ -83,7 +83,7 @@ public class MeshClientTracingTests
             .Callback<ReadOnlyMemory<byte>, CancellationToken>((frame, _) => sentFrame = frame.ToArray())
             .Returns(Task.CompletedTask);
 
-        await fixture.Client.SendToGroupAsync("news", new byte[] { 9 });
+        await fixture.Client.SendToGroupAsync("news", new byte[] { 9 }, TestContext.Current.CancellationToken);
 
         Assert.Equal((byte)MessageType.GroupMessageWithHeaders, sentFrame![0]);
 
@@ -115,7 +115,7 @@ public class MeshClientTracingTests
             .Callback<ReadOnlyMemory<byte>, CancellationToken>((frame, _) => sentFrame = frame.ToArray())
             .Returns(Task.CompletedTask);
 
-        await fixture.Client.SendAsync(recipientId, new byte[] { 1, 2, 3 });
+        await fixture.Client.SendAsync(recipientId, new byte[] { 1, 2, 3 }, TestContext.Current.CancellationToken);
 
         // SendMessage, not SendMessageWithHeaders: no header block was written at all.
         Assert.Equal((byte)MessageType.SendMessage, sentFrame![0]);
@@ -146,7 +146,7 @@ public class MeshClientTracingTests
         using (Activity? outer = applicationSource.StartActivity("HandleOrder"))
         {
             Assert.NotNull(outer);
-            await fixture.Client.SendAsync(Guid.NewGuid(), new byte[] { 1 });
+            await fixture.Client.SendAsync(Guid.NewGuid(), new byte[] { 1 }, TestContext.Current.CancellationToken);
 
             MessageHeaders headers = ReadDirectSendHeaders(sentFrame!);
             Assert.True(headers.TryGetValue("traceparent", out string? traceParent));
@@ -173,14 +173,14 @@ public class MeshClientTracingTests
         // Connect through the client directly: MeshClientFixture.ConnectAsync re-runs
         // SetupSuccessfulRegistration with its defaults, which would replace the negotiated version
         // pinned above.
-        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient");
+        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient", cancellationToken: TestContext.Current.CancellationToken);
 
         fixture.Transport
             .Setup(t => t.SendAsync(It.IsAny<ReadOnlyMemory<byte>>(), It.IsAny<CancellationToken>()))
             .Callback<ReadOnlyMemory<byte>, CancellationToken>((frame, _) => sentFrame = frame.ToArray())
             .Returns(Task.CompletedTask);
 
-        await fixture.Client.SendAsync(Guid.NewGuid(), new byte[] { 7 });
+        await fixture.Client.SendAsync(Guid.NewGuid(), new byte[] { 7 }, TestContext.Current.CancellationToken);
 
         Assert.Equal((byte)MessageType.SendMessage, sentFrame![0]);
         Assert.Equal(1 + 16 + 1, sentFrame.Length);
@@ -211,8 +211,8 @@ public class MeshClientTracingTests
 
         // Connect directly: the fixture's own ConnectAsync re-runs SetupSuccessfulRegistration with no
         // scripted frames, which would discard the delivery above.
-        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient");
-        await received.Task.WaitAsync(WaitTimeout);
+        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient", cancellationToken: TestContext.Current.CancellationToken);
+        await received.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         // Identified by this test's own sender id: other test classes running in parallel raise
         // Meshworx.Receive spans of their own once a listener is attached.
@@ -244,9 +244,9 @@ public class MeshClientTracingTests
             MeshClientFixture.CreateDeliverMessageWithHeadersPayload(senderId, headers, [42]));
 
         fixture.Client.MessageReceived += (_, e) => received.TrySetResult(e.Data.ToArray());
-        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient");
+        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient", cancellationToken: TestContext.Current.CancellationToken);
 
-        Assert.Equal([42], await received.Task.WaitAsync(WaitTimeout));
+        Assert.Equal([42], await received.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -265,7 +265,7 @@ public class MeshClientTracingTests
             new Dictionary<string, string> { ["traceparent"] = "00-x-y-01" });
 
         await Assert.ThrowsAsync<ArgumentException>(
-            () => fixture.Client.SendAsync(Guid.NewGuid(), new byte[] { 1 }, headers));
+            () => fixture.Client.SendAsync(Guid.NewGuid(), new byte[] { 1 }, headers, TestContext.Current.CancellationToken));
     }
 
     private static MessageHeaders ReadDirectSendHeaders(byte[] frame)

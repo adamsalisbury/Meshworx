@@ -21,7 +21,7 @@ public sealed class TopicPubSubClientTests
         var fixture = new MeshClientFixture();
         await fixture.ConnectAsync();
 
-        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Client.SubscribeAsync(pattern));
+        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Client.SubscribeAsync(pattern, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -30,7 +30,7 @@ public sealed class TopicPubSubClientTests
         var fixture = new MeshClientFixture();
         await fixture.ConnectAsync();
 
-        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Client.SubscribeAsync("orders.#.created"));
+        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Client.SubscribeAsync("orders.#.created", TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public sealed class TopicPubSubClientTests
         await fixture.ConnectAsync();
 
         await Assert.ThrowsAsync<ArgumentException>(
-            () => fixture.Client.PublishAsync("orders.+", new byte[1]));
+            () => fixture.Client.PublishAsync("orders.+", new byte[1], TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed class TopicPubSubClientTests
         var fixture = new MeshClientFixture();
         await fixture.ConnectAsync();
 
-        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Client.SubscribeAsync("orders."));
+        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Client.SubscribeAsync("orders.", TestContext.Current.CancellationToken));
 
         // No SubscribeTopic frame at all: the malformed pattern must be rejected before anything reaches
         // the transport. Asserted against that opcode rather than against a total send count, which
@@ -68,9 +68,9 @@ public sealed class TopicPubSubClientTests
     {
         var fixture = new MeshClientFixture();
         fixture.SetupSuccessfulRegistrationWithNegotiatedVersion((byte)(Protocol.TopicPubSubMinVersion - 1));
-        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient");
+        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient", cancellationToken: TestContext.Current.CancellationToken);
 
-        await Assert.ThrowsAsync<NotSupportedException>(() => fixture.Client.SubscribeAsync("orders.created"));
+        await Assert.ThrowsAsync<NotSupportedException>(() => fixture.Client.SubscribeAsync("orders.created", TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -78,9 +78,9 @@ public sealed class TopicPubSubClientTests
     {
         var fixture = new MeshClientFixture();
         fixture.SetupSuccessfulRegistrationWithNegotiatedVersion((byte)(Protocol.TopicPubSubMinVersion - 1));
-        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient");
+        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient", cancellationToken: TestContext.Current.CancellationToken);
 
-        await Assert.ThrowsAsync<NotSupportedException>(() => fixture.Client.UnsubscribeAsync("orders.created"));
+        await Assert.ThrowsAsync<NotSupportedException>(() => fixture.Client.UnsubscribeAsync("orders.created", TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -88,10 +88,10 @@ public sealed class TopicPubSubClientTests
     {
         var fixture = new MeshClientFixture();
         fixture.SetupSuccessfulRegistrationWithNegotiatedVersion((byte)(Protocol.TopicPubSubMinVersion - 1));
-        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient");
+        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient", cancellationToken: TestContext.Current.CancellationToken);
 
         await Assert.ThrowsAsync<NotSupportedException>(
-            () => fixture.Client.PublishAsync("orders.created", new byte[1]));
+            () => fixture.Client.PublishAsync("orders.created", new byte[1], TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -99,9 +99,9 @@ public sealed class TopicPubSubClientTests
     {
         var fixture = new MeshClientFixture();
         fixture.SetupSuccessfulRegistrationWithNegotiatedVersion(Protocol.TopicPubSubMinVersion);
-        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient");
+        await fixture.Client.ConnectAsync(fixture.Transport.Object, "TestClient", cancellationToken: TestContext.Current.CancellationToken);
 
-        await fixture.Client.SubscribeAsync("orders.created");
+        await fixture.Client.SubscribeAsync("orders.created", TestContext.Current.CancellationToken);
 
         Assert.Contains("orders.created", fixture.Client.SubscribedTopics);
     }

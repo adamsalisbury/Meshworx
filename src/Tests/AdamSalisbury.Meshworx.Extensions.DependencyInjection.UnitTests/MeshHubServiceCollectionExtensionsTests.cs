@@ -45,7 +45,7 @@ public sealed class MeshHubServiceCollectionExtensionsTests
 
     // Registration and defaults
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshHub_NoConfiguration_OptionsCarryMeshHubConstructorDefaults()
     {
         var services = new ServiceCollection();
@@ -106,7 +106,7 @@ public sealed class MeshHubServiceCollectionExtensionsTests
         Assert.Equal(expectedParameterNames, actualPropertyNames);
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshHub_ResolvedTwice_ReturnsSameSingletonInstance()
     {
         var services = new ServiceCollection();
@@ -121,7 +121,7 @@ public sealed class MeshHubServiceCollectionExtensionsTests
         Assert.Same(first, second);
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshHub_ListenerSet_UsesTheSuppliedListenerRatherThanBuildingATcpOne()
     {
         Mock<ITransportListener> listener = CreateListenerMock();
@@ -134,11 +134,11 @@ public sealed class MeshHubServiceCollectionExtensionsTests
         IMeshHub hub = provider.GetRequiredService<IMeshHub>();
 
         // Starting the hub only ever touches the listener we supplied if it really is the one in use.
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
         listener.Verify(l => l.StartAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshHub_ConfigurationBinding_AppliesBoundValues()
     {
         IConfiguration configuration = new ConfigurationBuilder()
@@ -162,7 +162,7 @@ public sealed class MeshHubServiceCollectionExtensionsTests
         Assert.Equal(3, options.MaxMissedHeartbeats);
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshHub_ConfigureOptionsAfterBinding_OverridesTheBoundValue()
     {
         IConfiguration configuration = new ConfigurationBuilder()
@@ -181,7 +181,7 @@ public sealed class MeshHubServiceCollectionExtensionsTests
 
     // Validation
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshHub_PortOutOfRange_ThrowsOptionsValidationExceptionOnResolve()
     {
         var services = new ServiceCollection();
@@ -210,7 +210,7 @@ public sealed class MeshHubServiceCollectionExtensionsTests
 
         using IHost host = builder.Build();
 
-        await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
+        await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync(TestContext.Current.CancellationToken));
         listener.Verify(l => l.StartAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -230,12 +230,12 @@ public sealed class MeshHubServiceCollectionExtensionsTests
 
         using IHost host = builder.Build();
 
-        await host.StartAsync();
+        await host.StartAsync(TestContext.Current.CancellationToken);
         listener.Verify(l => l.StartAsync(It.IsAny<CancellationToken>()), Times.Once);
 
         IMeshHub hub = host.Services.GetRequiredService<IMeshHub>();
         Assert.Equal(0, hub.ConnectedClientCount);
 
-        await host.StopAsync();
+        await host.StopAsync(TestContext.Current.CancellationToken);
     }
 }

@@ -5,7 +5,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
-    <NoWarn>$(NoWarn);CA1707;CA2007;xUnit1030</NoWarn>
+    <!-- xUnit1069: every test carries a Timeout as a hang guard, and xUnit1051 already makes each
+         cancellable call pass TestContext.Current.CancellationToken. What xUnit1069 adds on top only fires
+         for tests with nothing cancellable to pass it to (constructor and validation checks, or tests that
+         drive their own CancellationTokenSource). -->
+    <NoWarn>$(NoWarn);CA1707;CA2007;xUnit1030;xUnit1069</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,12 +21,19 @@
     <PackageReference Include="Microsoft.Extensions.Logging" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Moq" />
-    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.v3.mtp-off" />
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="AdamSalisbury.Meshworx.UnitTests" />
+  </ItemGroup>
+
+  <!-- The timeout budgets are a suite-wide policy, so this project compiles the one definition rather than
+       keeping a copy of its own that could drift from it. -->
+  <ItemGroup>
+    <Compile Include="..\AdamSalisbury.Meshworx.UnitTests\TestTimeouts.cs" Link="TestTimeouts.cs" />
   </ItemGroup>
 
   <ItemGroup>

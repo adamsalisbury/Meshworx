@@ -25,25 +25,25 @@ public sealed class MeshHubOfflineDeliveryTests
     {
         var store = new ObservableOfflineStore(new InMemoryOfflineStore());
         var fixture = new MeshHubFixture(offlineStore: store);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         var sender = await fixture.RegisterMultiMessageClientAsync("Sender");
         Guid recipientId = await RegisterThenDisconnectAsync(fixture, "Recipient");
 
         sender.EnqueueMessage(MeshHubFixture.CreateDirectMessage(recipientId, [1, 2, 3]));
-        await store.WaitForAcceptedAsync(1).WaitAsync(WaitTimeout);
+        await store.WaitForAcceptedAsync(1).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         (RegisteredClient returned, FrameRecorder frames) =
             await fixture.RegisterClientWithRecorderAsync("Recipient");
 
-        byte[] delivered = await frames.WaitForAsync(f => f[0] == 0x03).WaitAsync(WaitTimeout);
+        byte[] delivered = await frames.WaitForAsync(f => f[0] == 0x03).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         Assert.Equal(sender.Id, new Guid(delivered.AsSpan(1, 16)));
         Assert.Equal([1, 2, 3], delivered.AsSpan(17).ToArray());
 
         returned.Disconnect();
         sender.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact(Timeout = TestTimeouts.ExtendedHarness)]
@@ -51,7 +51,7 @@ public sealed class MeshHubOfflineDeliveryTests
     {
         var store = new ObservableOfflineStore(new InMemoryOfflineStore());
         var fixture = new MeshHubFixture(offlineStore: store);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         var sender = await fixture.RegisterMultiMessageClientAsync("Sender");
         Guid recipientId = await RegisterThenDisconnectAsync(fixture, "Recipient");
@@ -61,21 +61,21 @@ public sealed class MeshHubOfflineDeliveryTests
             sender.EnqueueMessage(MeshHubFixture.CreateDirectMessage(recipientId, [i]));
         }
 
-        await store.WaitForAcceptedAsync(5).WaitAsync(WaitTimeout);
+        await store.WaitForAcceptedAsync(5).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         (RegisteredClient returned, FrameRecorder frames) =
             await fixture.RegisterClientWithRecorderAsync("Recipient");
 
         // Wait for the last one, then assert the whole sequence: a client's outbound queue is drained in
         // order, so the arrival of the fifth proves the four before it already landed.
-        await frames.WaitForAsync(f => f[0] == 0x03 && f.Length == 18 && f[17] == 4).WaitAsync(WaitTimeout);
+        await frames.WaitForAsync(f => f[0] == 0x03 && f.Length == 18 && f[17] == 4).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         byte[] bodies = [.. frames.Frames.Where(f => f[0] == 0x03).Select(f => f[17])];
         Assert.Equal([0, 1, 2, 3, 4], bodies);
 
         returned.Disconnect();
         sender.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -88,7 +88,7 @@ public sealed class MeshHubOfflineDeliveryTests
     public async Task DirectMessage_ToADisconnectedClient_WithNoStoreConfigured_IsDroppedAsBefore()
     {
         var fixture = new MeshHubFixture();
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         var sender = await fixture.RegisterMultiMessageClientAsync("Sender");
         Guid recipientId = await RegisterThenDisconnectAsync(fixture, "Recipient");
@@ -100,13 +100,13 @@ public sealed class MeshHubOfflineDeliveryTests
 
         sender.EnqueueMessage(MeshHubFixture.CreateDirectMessage(returned.Id, [0xBE, 0xEF]));
 
-        byte[] delivered = await frames.WaitForAsync(f => f[0] == 0x03).WaitAsync(WaitTimeout);
+        byte[] delivered = await frames.WaitForAsync(f => f[0] == 0x03).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         Assert.Equal([0xBE, 0xEF], delivered.AsSpan(17).ToArray());
 
         returned.Disconnect();
         sender.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -119,19 +119,19 @@ public sealed class MeshHubOfflineDeliveryTests
     {
         var store = new ObservableOfflineStore(new InMemoryOfflineStore());
         var fixture = new MeshHubFixture(offlineStore: store);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         var sender = await fixture.RegisterMultiMessageClientAsync("Sender", versionMax: 0x05);
         Guid recipientId = await RegisterThenDisconnectAsync(fixture, "Recipient", versionMax: 0x05);
 
         var headers = new MessageHeaders(new Dictionary<string, string> { ["trace"] = "abc" });
         sender.EnqueueMessage(MeshHubFixture.CreateDirectMessageWithHeaders(recipientId, headers, [7]));
-        await store.WaitForAcceptedAsync(1).WaitAsync(WaitTimeout);
+        await store.WaitForAcceptedAsync(1).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         (RegisteredClient returned, FrameRecorder frames) =
             await fixture.RegisterClientWithRecorderAsync("Recipient", versionMax: 0x05);
 
-        byte[] delivered = await frames.WaitForAsync(f => f[0] == 0x12).WaitAsync(WaitTimeout);
+        byte[] delivered = await frames.WaitForAsync(f => f[0] == 0x12).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         int headerLength = System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(delivered.AsSpan(17, 2));
         MessageHeaders received = HeaderEnvelope.Read(delivered.AsSpan(19, headerLength), headerLength);
@@ -141,7 +141,7 @@ public sealed class MeshHubOfflineDeliveryTests
 
         returned.Disconnect();
         sender.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -154,25 +154,25 @@ public sealed class MeshHubOfflineDeliveryTests
     {
         var store = new ObservableOfflineStore(new InMemoryOfflineStore());
         var fixture = new MeshHubFixture(offlineStore: store);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         var sender = await fixture.RegisterMultiMessageClientAsync("Sender", versionMax: 0x05);
         Guid recipientId = await RegisterThenDisconnectAsync(fixture, "Recipient", versionMax: 0x05);
 
         var headers = new MessageHeaders(new Dictionary<string, string> { ["trace"] = "abc" });
         sender.EnqueueMessage(MeshHubFixture.CreateDirectMessageWithHeaders(recipientId, headers, [7]));
-        await store.WaitForAcceptedAsync(1).WaitAsync(WaitTimeout);
+        await store.WaitForAcceptedAsync(1).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         (RegisteredClient returned, FrameRecorder frames) =
             await fixture.RegisterClientWithRecorderAsync("Recipient", versionMax: 0x04);
 
-        byte[] delivered = await frames.WaitForAsync(f => f[0] == 0x03).WaitAsync(WaitTimeout);
+        byte[] delivered = await frames.WaitForAsync(f => f[0] == 0x03).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         Assert.Equal([7], delivered.AsSpan(17).ToArray());
 
         returned.Disconnect();
         sender.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -185,7 +185,7 @@ public sealed class MeshHubOfflineDeliveryTests
     {
         var store = new ObservableOfflineStore(new InMemoryOfflineStore());
         var fixture = new MeshHubFixture(offlineStore: store);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         var sender = await fixture.RegisterMultiMessageClientAsync("Sender");
         Guid staleId = await RegisterThenDisconnectAsync(fixture, "Recipient");
@@ -196,14 +196,14 @@ public sealed class MeshHubOfflineDeliveryTests
         sender.EnqueueMessage(MeshHubFixture.CreateDirectMessage(staleId, [0xDE, 0xAD]));
         sender.EnqueueMessage(MeshHubFixture.CreateDirectMessage(returned.Id, [0xBE, 0xEF]));
 
-        byte[] delivered = await frames.WaitForAsync(f => f[0] == 0x03).WaitAsync(WaitTimeout);
+        byte[] delivered = await frames.WaitForAsync(f => f[0] == 0x03).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         Assert.Equal([0xBE, 0xEF], delivered.AsSpan(17).ToArray());
         Assert.Equal(0, store.AcceptedCount);
 
         returned.Disconnect();
         sender.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -215,7 +215,7 @@ public sealed class MeshHubOfflineDeliveryTests
     public async Task DirectMessage_StoreRefusesIt_IsDropped()
     {
         var fixture = new MeshHubFixture(offlineStore: new RefusingOfflineStore());
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         var sender = await fixture.RegisterMultiMessageClientAsync("Sender");
         Guid recipientId = await RegisterThenDisconnectAsync(fixture, "Recipient");
@@ -227,13 +227,13 @@ public sealed class MeshHubOfflineDeliveryTests
 
         sender.EnqueueMessage(MeshHubFixture.CreateDirectMessage(returned.Id, [0xBE, 0xEF]));
 
-        byte[] delivered = await frames.WaitForAsync(f => f[0] == 0x03).WaitAsync(WaitTimeout);
+        byte[] delivered = await frames.WaitForAsync(f => f[0] == 0x03).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         Assert.Equal([0xBE, 0xEF], delivered.AsSpan(17).ToArray());
 
         returned.Disconnect();
         sender.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -245,7 +245,7 @@ public sealed class MeshHubOfflineDeliveryTests
     public async Task DirectMessage_StoreThrows_IsDroppedAndTheSenderStaysConnected()
     {
         var fixture = new MeshHubFixture(offlineStore: new ThrowingOfflineStore());
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         var sender = await fixture.RegisterMultiMessageClientAsync("Sender");
         Guid recipientId = await RegisterThenDisconnectAsync(fixture, "Recipient");
@@ -257,14 +257,14 @@ public sealed class MeshHubOfflineDeliveryTests
 
         sender.EnqueueMessage(MeshHubFixture.CreateDirectMessage(returned.Id, [0xBE, 0xEF]));
 
-        byte[] delivered = await frames.WaitForAsync(f => f[0] == 0x03).WaitAsync(WaitTimeout);
+        byte[] delivered = await frames.WaitForAsync(f => f[0] == 0x03).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         Assert.Equal([0xBE, 0xEF], delivered.AsSpan(17).ToArray());
         Assert.True(fixture.Hub.IsClientRegistered(sender.Id));
 
         returned.Disconnect();
         sender.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -276,14 +276,14 @@ public sealed class MeshHubOfflineDeliveryTests
     public async Task Registration_StoreThrowsWhileDraining_ClientStillConnects()
     {
         var fixture = new MeshHubFixture(offlineStore: new ThrowingOfflineStore());
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         var client = await fixture.RegisterMultiMessageClientAsync("Worker");
 
         Assert.True(fixture.Hub.IsClientRegistered(client.Id));
 
         client.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     [Theory]

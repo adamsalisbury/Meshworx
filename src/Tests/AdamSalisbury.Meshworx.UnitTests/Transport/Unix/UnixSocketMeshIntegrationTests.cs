@@ -37,18 +37,18 @@ public sealed class UnixSocketMeshIntegrationTests
         var listener = new UnixSocketTransportListener(path);
 
         await using var hub = CreateHub(listener);
-        await hub.StartAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
 
         await using var alice = CreateClient();
         await using var bob = CreateClient();
         await using var carol = CreateClient();
 
-        await bob.ConnectAsync(await UnixSocketTransport.ConnectAsync(path), "Bob");
-        await alice.ConnectAsync(await UnixSocketTransport.ConnectAsync(path), "Alice");
-        await carol.ConnectAsync(await UnixSocketTransport.ConnectAsync(path), "Carol");
+        await bob.ConnectAsync(await UnixSocketTransport.ConnectAsync(path, TestContext.Current.CancellationToken), "Bob", cancellationToken: TestContext.Current.CancellationToken);
+        await alice.ConnectAsync(await UnixSocketTransport.ConnectAsync(path, TestContext.Current.CancellationToken), "Alice", cancellationToken: TestContext.Current.CancellationToken);
+        await carol.ConnectAsync(await UnixSocketTransport.ConnectAsync(path, TestContext.Current.CancellationToken), "Carol", cancellationToken: TestContext.Current.CancellationToken);
 
         // Registration and lookup.
-        Guid? bobId = await alice.GetClientIdByNameAsync("Bob");
+        Guid? bobId = await alice.GetClientIdByNameAsync("Bob", TestContext.Current.CancellationToken);
         Assert.Equal(bob.Id, bobId);
 
         // Direct send.
@@ -56,9 +56,9 @@ public sealed class UnixSocketMeshIntegrationTests
         bob.MessageReceived += (_, e) => directTcs.TrySetResult(e);
 
         byte[] directPayload = Encoding.UTF8.GetBytes("hello bob");
-        await alice.SendAsync(bobId!.Value, directPayload);
+        await alice.SendAsync(bobId!.Value, directPayload, TestContext.Current.CancellationToken);
 
-        MessageReceivedEventArgs directReceived = await directTcs.Task.WaitAsync(WaitTimeout);
+        MessageReceivedEventArgs directReceived = await directTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(alice.Id, directReceived.SenderId);
         Assert.Equal(directPayload, directReceived.Data.ToArray());
 
@@ -69,10 +69,10 @@ public sealed class UnixSocketMeshIntegrationTests
         carol.MessageReceived += (_, e) => carolBroadcastTcs.TrySetResult(e);
 
         byte[] broadcastPayload = Encoding.UTF8.GetBytes("everyone");
-        await alice.BroadcastAsync(broadcastPayload);
+        await alice.BroadcastAsync(broadcastPayload, TestContext.Current.CancellationToken);
 
-        MessageReceivedEventArgs bobBroadcastReceived = await bobBroadcastTcs.Task.WaitAsync(WaitTimeout);
-        MessageReceivedEventArgs carolBroadcastReceived = await carolBroadcastTcs.Task.WaitAsync(WaitTimeout);
+        MessageReceivedEventArgs bobBroadcastReceived = await bobBroadcastTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
+        MessageReceivedEventArgs carolBroadcastReceived = await carolBroadcastTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(broadcastPayload, bobBroadcastReceived.Data.ToArray());
         Assert.Equal(broadcastPayload, carolBroadcastReceived.Data.ToArray());
 
@@ -80,18 +80,18 @@ public sealed class UnixSocketMeshIntegrationTests
         var groupTcs = new TaskCompletionSource<GroupMessageReceivedEventArgs>();
         carol.GroupMessageReceived += (_, e) => groupTcs.TrySetResult(e);
 
-        await carol.JoinGroupAsync("team");
-        await carol.GetClientIdByNameAsync("Alice"); // barrier: the join is applied
-        await alice.JoinGroupAsync("team");
+        await carol.JoinGroupAsync("team", TestContext.Current.CancellationToken);
+        await carol.GetClientIdByNameAsync("Alice", TestContext.Current.CancellationToken); // barrier: the join is applied
+        await alice.JoinGroupAsync("team", TestContext.Current.CancellationToken);
 
         byte[] groupPayload = Encoding.UTF8.GetBytes("team update");
-        await alice.SendToGroupAsync("team", groupPayload);
+        await alice.SendToGroupAsync("team", groupPayload, TestContext.Current.CancellationToken);
 
-        GroupMessageReceivedEventArgs groupReceived = await groupTcs.Task.WaitAsync(WaitTimeout);
+        GroupMessageReceivedEventArgs groupReceived = await groupTcs.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(alice.Id, groupReceived.SenderId);
         Assert.Equal("team", groupReceived.GroupName);
         Assert.Equal(groupPayload, groupReceived.Data.ToArray());
 
-        await hub.StopAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
     }
 }

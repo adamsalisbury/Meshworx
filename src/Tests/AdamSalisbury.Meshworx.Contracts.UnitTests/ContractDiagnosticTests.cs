@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Reflection;
 using AdamSalisbury.Meshworx.Contracts.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -406,17 +407,23 @@ public class ContractDiagnosticTests
 
     private static IEnumerable<MetadataReference> ReferenceAssemblies()
     {
-        // Touch a type from each assembly the generated code depends on, so that all three are loaded
-        // before the reference set below is snapshotted — the generated proxy and dispatcher name the
-        // client and the codec, not just the attribute the generator binds.
-        _ = typeof(MeshContractAttribute);
-        _ = typeof(IMeshClient);
-        _ = typeof(Serialization.JsonMessageSerializer);
+        // The three assemblies the generated code depends on are named outright: the generated proxy and
+        // dispatcher name the client and the codec, not just the attribute the generator binds. Merely
+        // touching a type from each does not load its assembly, and nothing guarantees the test runner
+        // has loaded them by the time the reference set below is taken.
+        Assembly[] meshworxAssemblies =
+        [
+            typeof(MeshContractAttribute).Assembly,
+            typeof(IMeshClient).Assembly,
+            typeof(Serialization.JsonMessageSerializer).Assembly,
+        ];
 
         // Every assembly already loaded into this test process, which covers the framework and the
         // packages the sources above reference. Simpler and less brittle than naming a reference set.
         return AppDomain.CurrentDomain
             .GetAssemblies()
+            .Concat(meshworxAssemblies)
+            .Distinct()
             .Where(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
             .Select(a => (MetadataReference)MetadataReference.CreateFromFile(a.Location));
     }

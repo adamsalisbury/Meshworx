@@ -27,7 +27,7 @@ public sealed class MeshHubSessionResumptionTests
     public async Task Registration_ResumptionEnabled_IssuesAToken()
     {
         var fixture = new MeshHubFixture(sessionResumptionWindow: Window);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         RegisteredClient client = await fixture.RegisterClientAsync("Worker", versionMax: 0x06);
 
@@ -36,7 +36,7 @@ public sealed class MeshHubSessionResumptionTests
         Assert.Equal(Protocol.SessionTokenLength, client.SessionToken!.Length);
 
         client.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -47,7 +47,7 @@ public sealed class MeshHubSessionResumptionTests
     public async Task Registration_ResumptionDisabled_IssuesNoTokenAndKeepsTheOriginalReplyShape()
     {
         var fixture = new MeshHubFixture();
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         RegisteredClient client = await fixture.RegisterClientAsync("Worker", versionMax: 0x06);
 
@@ -55,7 +55,7 @@ public sealed class MeshHubSessionResumptionTests
         Assert.Null(client.SessionToken);
 
         client.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -66,7 +66,7 @@ public sealed class MeshHubSessionResumptionTests
     public async Task Registration_NegotiatedBelowVersionSix_IssuesNoToken()
     {
         var fixture = new MeshHubFixture(sessionResumptionWindow: Window);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         RegisteredClient client = await fixture.RegisterClientAsync("Worker", versionMax: 0x05);
 
@@ -74,14 +74,14 @@ public sealed class MeshHubSessionResumptionTests
         Assert.Equal(18, client.RegistrationResponse.Length);
 
         client.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact(Timeout = TestTimeouts.ExtendedHarness)]
     public async Task ResumeSession_ValidToken_ReclaimsThePreviousId()
     {
         var fixture = new MeshHubFixture(sessionResumptionWindow: Window);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         (Guid originalId, byte[] token) = await RegisterThenDisconnectAsync(fixture, "Worker");
 
@@ -92,14 +92,14 @@ public sealed class MeshHubSessionResumptionTests
 
         returning.EnqueueMessage(MeshHubFixture.CreateResumeSessionRequest(token));
 
-        byte[] resumed = await frames.WaitForAsync(f => f[0] == 0x17).WaitAsync(WaitTimeout);
+        byte[] resumed = await frames.WaitForAsync(f => f[0] == 0x17).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         Assert.Equal(originalId, new Guid(resumed.AsSpan(1, 16)));
         Assert.True(fixture.Hub.IsClientRegistered(originalId));
         Assert.False(fixture.Hub.IsClientRegistered(returning.Id));
 
         returning.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -111,7 +111,7 @@ public sealed class MeshHubSessionResumptionTests
     public async Task ResumeSession_ValidToken_PeersCachedIdStillDelivers()
     {
         var fixture = new MeshHubFixture(sessionResumptionWindow: Window);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         var peer = await fixture.RegisterMultiMessageClientAsync("Peer", versionMax: 0x06);
         (Guid originalId, byte[] token) = await RegisterThenDisconnectAsync(fixture, "Worker");
@@ -120,18 +120,18 @@ public sealed class MeshHubSessionResumptionTests
         var frames = new FrameRecorder(returning.Transport);
 
         returning.EnqueueMessage(MeshHubFixture.CreateResumeSessionRequest(token));
-        await frames.WaitForAsync(f => f[0] == 0x17).WaitAsync(WaitTimeout);
+        await frames.WaitForAsync(f => f[0] == 0x17).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         peer.EnqueueMessage(MeshHubFixture.CreateDirectMessage(originalId, [1, 2, 3]));
 
-        byte[] delivered = await frames.WaitForAsync(f => f[0] == 0x03).WaitAsync(WaitTimeout);
+        byte[] delivered = await frames.WaitForAsync(f => f[0] == 0x03).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         Assert.Equal(peer.Id, new Guid(delivered.AsSpan(1, 16)));
         Assert.Equal([1, 2, 3], delivered.AsSpan(17).ToArray());
 
         returning.Disconnect();
         peer.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -142,7 +142,7 @@ public sealed class MeshHubSessionResumptionTests
     public async Task ResumeSession_ValidToken_RestoresGroupMembership()
     {
         var fixture = new MeshHubFixture(sessionResumptionWindow: Window);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         var member = await fixture.RegisterMultiMessageClientAsync("Member", versionMax: 0x06);
         member.EnqueueMessage(MeshHubFixture.CreateJoinGroupRequest("news"));
@@ -166,22 +166,22 @@ public sealed class MeshHubSessionResumptionTests
 
         fixture.Hub.ClientDisconnected += OnDisconnected;
         worker.Disconnect();
-        await disconnected.Task.WaitAsync(WaitTimeout);
+        await disconnected.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         fixture.Hub.ClientDisconnected -= OnDisconnected;
 
         var returning = await fixture.RegisterMultiMessageClientAsync("Worker", versionMax: 0x06);
         var frames = new FrameRecorder(returning.Transport);
         returning.EnqueueMessage(MeshHubFixture.CreateResumeSessionRequest(token));
-        await frames.WaitForAsync(f => f[0] == 0x17).WaitAsync(WaitTimeout);
+        await frames.WaitForAsync(f => f[0] == 0x17).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         member.EnqueueMessage(MeshHubFixture.CreateGroupMessage("news", [9]));
 
-        byte[] delivered = await frames.WaitForAsync(f => f[0] == 0x0F).WaitAsync(WaitTimeout);
+        byte[] delivered = await frames.WaitForAsync(f => f[0] == 0x0F).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(member.Id, new Guid(delivered.AsSpan(1, 16)));
 
         returning.Disconnect();
         member.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -198,7 +198,7 @@ public sealed class MeshHubSessionResumptionTests
         GroupAuthoriser authoriser = (_, _) => ValueTask.FromResult(allowJoins);
 
         var fixture = new MeshHubFixture(sessionResumptionWindow: Window, groupAuthoriser: authoriser);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         var member = await fixture.RegisterMultiMessageClientAsync("Member", versionMax: 0x06);
         member.EnqueueMessage(MeshHubFixture.CreateJoinGroupRequest("news"));
@@ -219,7 +219,7 @@ public sealed class MeshHubSessionResumptionTests
 
         fixture.Hub.ClientDisconnected += OnDisconnected;
         worker.Disconnect();
-        await disconnected.Task.WaitAsync(WaitTimeout);
+        await disconnected.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         fixture.Hub.ClientDisconnected -= OnDisconnected;
 
         allowJoins = false;
@@ -227,7 +227,7 @@ public sealed class MeshHubSessionResumptionTests
         var returning = await fixture.RegisterMultiMessageClientAsync("Worker", versionMax: 0x06);
         var frames = new FrameRecorder(returning.Transport);
         returning.EnqueueMessage(MeshHubFixture.CreateResumeSessionRequest(token));
-        await frames.WaitForAsync(f => f[0] == 0x17).WaitAsync(WaitTimeout);
+        await frames.WaitForAsync(f => f[0] == 0x17).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         // The identity came back; the membership did not. Paired with a direct message to the resumed
         // client, which the hub certainly will deliver — its arrival proves the group message that was
@@ -236,13 +236,13 @@ public sealed class MeshHubSessionResumptionTests
         member.EnqueueMessage(MeshHubFixture.CreateDirectMessage(
             new Guid(frames.Frames.First(f => f[0] == 0x17).AsSpan(1, 16)), [7]));
 
-        byte[] delivered = await frames.WaitForAsync(f => f[0] == 0x03).WaitAsync(WaitTimeout);
+        byte[] delivered = await frames.WaitForAsync(f => f[0] == 0x03).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal([7], delivered.AsSpan(17).ToArray());
         Assert.DoesNotContain(frames.Frames, f => f[0] == 0x0F);
 
         returning.Disconnect();
         member.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -254,7 +254,7 @@ public sealed class MeshHubSessionResumptionTests
     public async Task ResumeSession_VersionSevenClient_ReplyListsTheRestoredGroups()
     {
         var fixture = new MeshHubFixture(sessionResumptionWindow: Window);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         var worker = await fixture.RegisterMultiMessageClientAsync("Worker", versionMax: 0x07);
         byte[] token = ExtractToken(worker.RegistrationResponse);
@@ -273,19 +273,19 @@ public sealed class MeshHubSessionResumptionTests
 
         fixture.Hub.ClientDisconnected += OnDisconnected;
         worker.Disconnect();
-        await disconnected.Task.WaitAsync(WaitTimeout);
+        await disconnected.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         fixture.Hub.ClientDisconnected -= OnDisconnected;
 
         var returning = await fixture.RegisterMultiMessageClientAsync("Worker", versionMax: 0x07);
         var frames = new FrameRecorder(returning.Transport);
         returning.EnqueueMessage(MeshHubFixture.CreateResumeSessionRequest(token));
 
-        byte[] resumed = await frames.WaitForAsync(f => f[0] == 0x17).WaitAsync(WaitTimeout);
+        byte[] resumed = await frames.WaitForAsync(f => f[0] == 0x17).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         Assert.Equal(["alerts", "news"], ExtractRestoredGroups(resumed).Order(StringComparer.Ordinal));
 
         returning.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -298,7 +298,7 @@ public sealed class MeshHubSessionResumptionTests
     public async Task ResumeSession_VersionSixClient_ReplyStaysTheOriginalShapeDespiteRestoredGroups()
     {
         var fixture = new MeshHubFixture(sessionResumptionWindow: Window);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         var worker = await fixture.RegisterMultiMessageClientAsync("Worker", versionMax: 0x06);
         byte[] token = ExtractToken(worker.RegistrationResponse);
@@ -316,19 +316,19 @@ public sealed class MeshHubSessionResumptionTests
 
         fixture.Hub.ClientDisconnected += OnDisconnected;
         worker.Disconnect();
-        await disconnected.Task.WaitAsync(WaitTimeout);
+        await disconnected.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         fixture.Hub.ClientDisconnected -= OnDisconnected;
 
         var returning = await fixture.RegisterMultiMessageClientAsync("Worker", versionMax: 0x06);
         var frames = new FrameRecorder(returning.Transport);
         returning.EnqueueMessage(MeshHubFixture.CreateResumeSessionRequest(token));
 
-        byte[] resumed = await frames.WaitForAsync(f => f[0] == 0x17).WaitAsync(WaitTimeout);
+        byte[] resumed = await frames.WaitForAsync(f => f[0] == 0x17).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         Assert.Equal(1 + 16 + 2 + Protocol.SessionTokenLength, resumed.Length);
 
         returning.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -340,7 +340,7 @@ public sealed class MeshHubSessionResumptionTests
     public async Task ResumeSession_VersionSevenClient_OversizedGroupNameIsDroppedRatherThanCorruptingTheReply()
     {
         var fixture = new MeshHubFixture(sessionResumptionWindow: Window);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         string oversizedGroupName = new('a', ushort.MaxValue + 1);
 
@@ -361,21 +361,21 @@ public sealed class MeshHubSessionResumptionTests
 
         fixture.Hub.ClientDisconnected += OnDisconnected;
         worker.Disconnect();
-        await disconnected.Task.WaitAsync(WaitTimeout);
+        await disconnected.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         fixture.Hub.ClientDisconnected -= OnDisconnected;
 
         var returning = await fixture.RegisterMultiMessageClientAsync("Worker", versionMax: 0x07);
         var frames = new FrameRecorder(returning.Transport);
         returning.EnqueueMessage(MeshHubFixture.CreateResumeSessionRequest(token));
 
-        byte[] resumed = await frames.WaitForAsync(f => f[0] == 0x17).WaitAsync(WaitTimeout);
+        byte[] resumed = await frames.WaitForAsync(f => f[0] == 0x17).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         // The oversized name is left out, but the one that follows it decodes cleanly — the reply is not
         // corrupted or desynchronised by the one it could not report.
         Assert.Equal(["news"], ExtractRestoredGroups(resumed));
 
         returning.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -386,14 +386,14 @@ public sealed class MeshHubSessionResumptionTests
     public async Task ResumeSession_TokenPresentedTwice_IsRefusedTheSecondTime()
     {
         var fixture = new MeshHubFixture(sessionResumptionWindow: Window);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         (_, byte[] token) = await RegisterThenDisconnectAsync(fixture, "Worker");
 
         var first = await fixture.RegisterMultiMessageClientAsync("Worker", versionMax: 0x06);
         var firstFrames = new FrameRecorder(first.Transport);
         first.EnqueueMessage(MeshHubFixture.CreateResumeSessionRequest(token));
-        await firstFrames.WaitForAsync(f => f[0] == 0x17).WaitAsync(WaitTimeout);
+        await firstFrames.WaitForAsync(f => f[0] == 0x17).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         var disconnected = new TaskCompletionSource();
         void OnDisconnected(object? _, ClientConnectionEventArgs e)
@@ -406,17 +406,17 @@ public sealed class MeshHubSessionResumptionTests
 
         fixture.Hub.ClientDisconnected += OnDisconnected;
         first.Disconnect();
-        await disconnected.Task.WaitAsync(WaitTimeout);
+        await disconnected.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         fixture.Hub.ClientDisconnected -= OnDisconnected;
 
         var second = await fixture.RegisterMultiMessageClientAsync("Worker", versionMax: 0x06);
         var secondFrames = new FrameRecorder(second.Transport);
         second.EnqueueMessage(MeshHubFixture.CreateResumeSessionRequest(token));
 
-        await secondFrames.WaitForAsync(f => f[0] == 0x18).WaitAsync(WaitTimeout);
+        await secondFrames.WaitForAsync(f => f[0] == 0x18).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         second.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -428,7 +428,7 @@ public sealed class MeshHubSessionResumptionTests
     public async Task ResumeSession_TokenBelongsToADifferentName_IsRefused()
     {
         var fixture = new MeshHubFixture(sessionResumptionWindow: Window);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         (_, byte[] workerToken) = await RegisterThenDisconnectAsync(fixture, "Worker");
 
@@ -437,29 +437,29 @@ public sealed class MeshHubSessionResumptionTests
 
         impostor.EnqueueMessage(MeshHubFixture.CreateResumeSessionRequest(workerToken));
 
-        await frames.WaitForAsync(f => f[0] == 0x18).WaitAsync(WaitTimeout);
+        await frames.WaitForAsync(f => f[0] == 0x18).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.True(fixture.Hub.IsClientRegistered(impostor.Id));
 
         impostor.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact(Timeout = TestTimeouts.ExtendedHarness)]
     public async Task ResumeSession_UnknownToken_IsRefusedAndLeavesTheFreshIdentityInPlace()
     {
         var fixture = new MeshHubFixture(sessionResumptionWindow: Window);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         var client = await fixture.RegisterMultiMessageClientAsync("Worker", versionMax: 0x06);
         var frames = new FrameRecorder(client.Transport);
 
         client.EnqueueMessage(MeshHubFixture.CreateResumeSessionRequest(new byte[Protocol.SessionTokenLength]));
 
-        await frames.WaitForAsync(f => f[0] == 0x18).WaitAsync(WaitTimeout);
+        await frames.WaitForAsync(f => f[0] == 0x18).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.True(fixture.Hub.IsClientRegistered(client.Id));
 
         client.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -470,7 +470,7 @@ public sealed class MeshHubSessionResumptionTests
     public async Task ResumeSession_SessionStillHeldByALiveConnection_IsRefused()
     {
         var fixture = new MeshHubFixture(sessionResumptionWindow: Window);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         var live = await fixture.RegisterMultiMessageClientAsync("Worker", versionMax: 0x06);
         byte[] token = ExtractToken(live.RegistrationResponse);
@@ -478,10 +478,10 @@ public sealed class MeshHubSessionResumptionTests
 
         live.EnqueueMessage(MeshHubFixture.CreateResumeSessionRequest(token));
 
-        await frames.WaitForAsync(f => f[0] == 0x18).WaitAsync(WaitTimeout);
+        await frames.WaitForAsync(f => f[0] == 0x18).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         live.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -492,7 +492,7 @@ public sealed class MeshHubSessionResumptionTests
     public async Task ResumeSession_WindowHasClosed_IsRefused()
     {
         var fixture = new MeshHubFixture(sessionResumptionWindow: TimeSpan.FromTicks(1));
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         (_, byte[] token) = await RegisterThenDisconnectAsync(fixture, "Worker");
 
@@ -501,11 +501,11 @@ public sealed class MeshHubSessionResumptionTests
 
         returning.EnqueueMessage(MeshHubFixture.CreateResumeSessionRequest(token));
 
-        await frames.WaitForAsync(f => f[0] == 0x18).WaitAsync(WaitTimeout);
+        await frames.WaitForAsync(f => f[0] == 0x18).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         Assert.True(fixture.Hub.IsClientRegistered(returning.Id));
 
         returning.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     [Theory]
@@ -529,7 +529,7 @@ public sealed class MeshHubSessionResumptionTests
     public async Task ResumeSession_ValidToken_DoesNotLeaveTheRegistrationEntryOrphaned()
     {
         var fixture = new MeshHubFixture(sessionResumptionWindow: Window);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         (_, byte[] token) = await RegisterThenDisconnectAsync(fixture, "Worker");
         Assert.Equal(1, GetSessionCount(fixture.Hub));
@@ -543,14 +543,14 @@ public sealed class MeshHubSessionResumptionTests
         Assert.Equal(2, GetSessionCount(fixture.Hub));
 
         returning.EnqueueMessage(MeshHubFixture.CreateResumeSessionRequest(token));
-        await frames.WaitForAsync(f => f[0] == 0x17).WaitAsync(WaitTimeout);
+        await frames.WaitForAsync(f => f[0] == 0x17).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
 
         // Exactly one entry survives: the renewed token for the now-resumed identity. Anything more is
         // the fresh registration's entry, orphaned and unreclaimable.
         Assert.Equal(1, GetSessionCount(fixture.Hub));
 
         returning.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -565,7 +565,7 @@ public sealed class MeshHubSessionResumptionTests
     public async Task ResumeSession_ReplySendFails_TearsDownUnderTheReclaimedId()
     {
         var fixture = new MeshHubFixture(sessionResumptionWindow: Window);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         (Guid originalId, byte[] token) = await RegisterThenDisconnectAsync(fixture, "Worker");
 
@@ -596,14 +596,14 @@ public sealed class MeshHubSessionResumptionTests
 
         fixture.Hub.ClientDisconnected += OnDisconnected;
         returning.EnqueueMessage(MeshHubFixture.CreateResumeSessionRequest(token));
-        await disconnected.Task.WaitAsync(WaitTimeout);
+        await disconnected.Task.WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         fixture.Hub.ClientDisconnected -= OnDisconnected;
 
         Assert.False(fixture.Hub.IsClientRegistered(originalId));
         Assert.False(fixture.Hub.IsClientRegistered(freshId));
         Assert.Equal(0, fixture.Hub.ConnectedClientCount);
 
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -617,7 +617,7 @@ public sealed class MeshHubSessionResumptionTests
     public async Task ResumeSession_ValidToken_RaisesMatchingDisconnectThenConnectForTheIdentitySwap()
     {
         var fixture = new MeshHubFixture(sessionResumptionWindow: Window);
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         (_, byte[] token) = await RegisterThenDisconnectAsync(fixture, "Worker");
 
@@ -637,7 +637,7 @@ public sealed class MeshHubSessionResumptionTests
         Guid freshId = returning.Id;
 
         returning.EnqueueMessage(MeshHubFixture.CreateResumeSessionRequest(token));
-        byte[] resumed = await frames.WaitForAsync(f => f[0] == 0x17).WaitAsync(WaitTimeout);
+        byte[] resumed = await frames.WaitForAsync(f => f[0] == 0x17).WaitAsync(WaitTimeout, TestContext.Current.CancellationToken);
         var resumedId = new Guid(resumed.AsSpan(1, 16));
 
         fixture.Hub.ClientConnected -= OnConnected;
@@ -652,7 +652,7 @@ public sealed class MeshHubSessionResumptionTests
             events);
 
         returning.Disconnect();
-        await fixture.Hub.StopAsync();
+        await fixture.Hub.StopAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>

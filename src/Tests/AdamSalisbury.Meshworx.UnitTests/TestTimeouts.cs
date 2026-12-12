@@ -34,8 +34,18 @@ namespace AdamSalisbury.Meshworx.UnitTests;
 /// </para>
 /// <para>
 /// When adding a test, count the sequential waits in its body and pick the backstop that clears them with
-/// headroom to spare. Tests that perform no waiting at all need neither constant and should keep a tight
-/// literal budget.
+/// headroom to spare. Tests that perform no waiting at all take <see cref="NoWaitHarness"/>.
+/// </para>
+/// <para>
+/// A test that performs no waiting still needs a backstop with room in it, because its own work is not the
+/// only thing the clock measures. Whichever test is first in its class to touch a code path pays that path's
+/// one-off cold-start cost — JIT compilation, mock proxy generation, building a service provider — and the
+/// runner starts one class from every assembly at the same moment, so on a loaded machine that cost lands on
+/// several tests at once. Measured across full parallel runs, those first tests took a median of 1.0–1.6
+/// seconds and up to 1.8, against 0.4 with their assembly running alone and a few milliseconds for every
+/// test after them. Which test goes first is an accident of ordering rather than a property of the test, so
+/// a tight literal budget fails whichever test happens to draw it: the same false red the harness rule
+/// above exists to prevent.
 /// </para>
 /// </remarks>
 internal static class TestTimeouts
@@ -44,6 +54,16 @@ internal static class TestTimeouts
     /// The time to wait for a single expected asynchronous handoff before treating it as failed, in milliseconds.
     /// </summary>
     public const int WaitMilliseconds = 5000;
+
+    /// <summary>
+    /// The harness backstop for a test performing no asynchronous handoff at all, in milliseconds.
+    /// </summary>
+    /// <remarks>
+    /// Sized to clear the cold-start cost described on <see cref="TestTimeouts"/>, not the test's own work: a
+    /// single <see cref="Wait"/>'s worth leaves roughly three times the worst cold start measured on a loaded
+    /// machine, for runners slower than the one it was measured on.
+    /// </remarks>
+    public const int NoWaitHarness = WaitMilliseconds;
 
     /// <summary>
     /// The harness backstop for a test performing a short chain of <see cref="Wait"/>-bounded handoffs,

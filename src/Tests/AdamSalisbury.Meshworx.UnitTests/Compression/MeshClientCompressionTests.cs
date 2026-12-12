@@ -6,7 +6,7 @@ namespace AdamSalisbury.Meshworx.UnitTests.Compression;
 
 public sealed class MeshClientCompressionTests
 {
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task CompressionStrategies_NotSupplied_HoldsTheBuiltIns()
     {
         await using var client = new MeshClient(new Mock<ILogger<MeshClient>>().Object);
@@ -16,7 +16,7 @@ public sealed class MeshClientCompressionTests
             client.CompressionStrategies.AlgorithmIds);
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task CompressionStrategies_Supplied_IsTheRegistryTheClientExposes()
     {
         var registry = new CompressionStrategyRegistry();
@@ -29,7 +29,7 @@ public sealed class MeshClientCompressionTests
         Assert.Empty(client.CompressionStrategies.AlgorithmIds);
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task CompressionStrategies_RegisteredAfterConstruction_IsResolvable()
     {
         // Endpoint state, not connection state — a consumer can add an algorithm without rebuilding the
@@ -42,7 +42,7 @@ public sealed class MeshClientCompressionTests
         Assert.True(client.CompressionStrategies.Contains(CompressionAlgorithms.Deflate));
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task CompressionStrategies_TwoClients_AreIndependent()
     {
         await using var first = new MeshClient(new Mock<ILogger<MeshClient>>().Object);

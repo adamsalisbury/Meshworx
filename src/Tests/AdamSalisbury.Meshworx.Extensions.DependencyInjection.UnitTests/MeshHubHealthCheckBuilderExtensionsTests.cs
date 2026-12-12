@@ -53,7 +53,7 @@ public sealed class MeshHubHealthCheckBuilderExtensionsTests
 
     // Registration and status mapping, against a mocked IMeshHub
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshHub_HubRunning_ReportsHealthy()
     {
         var hub = new Mock<IMeshHub>();
@@ -70,13 +70,13 @@ public sealed class MeshHubHealthCheckBuilderExtensionsTests
         await using ServiceProvider provider = services.BuildServiceProvider();
         HealthCheckService healthCheckService = provider.GetRequiredService<HealthCheckService>();
 
-        HealthReport report = await healthCheckService.CheckHealthAsync();
+        HealthReport report = await healthCheckService.CheckHealthAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(HealthStatus.Healthy, report.Status);
         Assert.True(report.Entries.ContainsKey("meshhub"));
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshHub_HubNotRunning_ReportsUnhealthy()
     {
         var hub = new Mock<IMeshHub>();
@@ -90,12 +90,12 @@ public sealed class MeshHubHealthCheckBuilderExtensionsTests
         await using ServiceProvider provider = services.BuildServiceProvider();
         HealthCheckService healthCheckService = provider.GetRequiredService<HealthCheckService>();
 
-        HealthReport report = await healthCheckService.CheckHealthAsync();
+        HealthReport report = await healthCheckService.CheckHealthAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(HealthStatus.Unhealthy, report.Status);
     }
 
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshHub_CustomName_RegistersUnderThatName()
     {
         var hub = new Mock<IMeshHub>();
@@ -112,7 +112,7 @@ public sealed class MeshHubHealthCheckBuilderExtensionsTests
         await using ServiceProvider provider = services.BuildServiceProvider();
         HealthCheckService healthCheckService = provider.GetRequiredService<HealthCheckService>();
 
-        HealthReport report = await healthCheckService.CheckHealthAsync();
+        HealthReport report = await healthCheckService.CheckHealthAsync(TestContext.Current.CancellationToken);
 
         Assert.True(report.Entries.ContainsKey("hub-liveness"));
     }
@@ -122,7 +122,7 @@ public sealed class MeshHubHealthCheckBuilderExtensionsTests
     /// AddMeshHub call — must map to the registration's failure status rather than surface as an
     /// unhandled exception from the probe.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshHub_HubNotRegistered_ReportsUnhealthyRatherThanThrowing()
     {
         var services = new ServiceCollection();
@@ -132,7 +132,7 @@ public sealed class MeshHubHealthCheckBuilderExtensionsTests
         await using ServiceProvider provider = services.BuildServiceProvider();
         HealthCheckService healthCheckService = provider.GetRequiredService<HealthCheckService>();
 
-        HealthReport report = await healthCheckService.CheckHealthAsync();
+        HealthReport report = await healthCheckService.CheckHealthAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(HealthStatus.Unhealthy, report.Status);
         Assert.Equal(HealthStatus.Unhealthy, report.Entries["meshhub"].Status);
@@ -145,7 +145,7 @@ public sealed class MeshHubHealthCheckBuilderExtensionsTests
     /// The health check flips from Unhealthy to Healthy and back to Unhealthy across a real hub's
     /// StartAsync/StopAsync lifecycle, matching the acceptance criteria in issue #23.
     /// </summary>
-    [Fact(Timeout = 1000)]
+    [Fact(Timeout = TestTimeouts.NoWaitHarness)]
     public async Task AddMeshHub_RealHubStartedThenStopped_FlipsFromUnhealthyToHealthyToUnhealthy()
     {
         Mock<ITransportListener> listener = CreateListenerMock();
@@ -159,15 +159,15 @@ public sealed class MeshHubHealthCheckBuilderExtensionsTests
         await using ServiceProvider provider = services.BuildServiceProvider();
         HealthCheckService healthCheckService = provider.GetRequiredService<HealthCheckService>();
 
-        HealthReport beforeStart = await healthCheckService.CheckHealthAsync();
+        HealthReport beforeStart = await healthCheckService.CheckHealthAsync(TestContext.Current.CancellationToken);
         Assert.Equal(HealthStatus.Unhealthy, beforeStart.Status);
 
-        await hub.StartAsync();
-        HealthReport afterStart = await healthCheckService.CheckHealthAsync();
+        await hub.StartAsync(TestContext.Current.CancellationToken);
+        HealthReport afterStart = await healthCheckService.CheckHealthAsync(TestContext.Current.CancellationToken);
         Assert.Equal(HealthStatus.Healthy, afterStart.Status);
 
-        await hub.StopAsync();
-        HealthReport afterStop = await healthCheckService.CheckHealthAsync();
+        await hub.StopAsync(TestContext.Current.CancellationToken);
+        HealthReport afterStop = await healthCheckService.CheckHealthAsync(TestContext.Current.CancellationToken);
         Assert.Equal(HealthStatus.Unhealthy, afterStop.Status);
     }
 }
