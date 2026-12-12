@@ -359,23 +359,24 @@ public sealed class MeshClientPayloadCompressionTests
             .Returns(Task.CompletedTask);
     }
 
+    /// <summary>
+    /// Builds the reply the fixture's hub sends at the version it negotiates,
+    /// <see cref="Protocol.MaxSupportedVersion"/>: <c>[opcode][correlationId u32][found u8][subjectVersion u8][envelope]</c>.
+    /// </summary>
+    /// <remarks>
+    /// The shape has to track the negotiated version. A reply in an older shape is discarded as malformed,
+    /// and the send it was meant to unblock then waits out the client's whole capability timeout before
+    /// carrying on — which still passes, five seconds later, so a stale shape here shows up only as time.
+    /// </remarks>
     private static byte[] BuildCapabilityResponse(int correlationId, IReadOnlyList<string> algorithmIds)
     {
-        int blockLength = 1 + algorithmIds.Sum(id => 1 + Encoding.UTF8.GetByteCount(id));
-        var response = new byte[6 + blockLength];
+        int blockLength = CompressionCapabilityEnvelope.GetEncodedLength(algorithmIds);
+        var response = new byte[7 + blockLength];
         response[0] = (byte)MessageType.CompressionCapabilityResponse;
         BinaryPrimitives.WriteInt32BigEndian(response.AsSpan(1, 4), correlationId);
         response[5] = 0x01;
-        response[6] = (byte)algorithmIds.Count;
-
-        int offset = 7;
-
-        foreach (string id in algorithmIds)
-        {
-            int written = Encoding.UTF8.GetBytes(id, response.AsSpan(offset + 1));
-            response[offset] = (byte)written;
-            offset += 1 + written;
-        }
+        response[6] = Protocol.MaxSupportedVersion;
+        CompressionCapabilityEnvelope.Write(algorithmIds, response.AsSpan(7));
 
         return response;
     }

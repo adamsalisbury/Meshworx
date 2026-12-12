@@ -943,7 +943,7 @@ exactly as TCP does (QUIC's single bidirectional stream included), so all four s
 times. The WebSocket transport is the exception: one WebSocket binary message already delimits one
 Meshworx frame, so it needs no length prefix of its own.
 
-Protocol version: negotiated between **4** (minimum) and **11** (maximum). Registration advertises a
+Protocol version: negotiated between **4** (minimum) and **12** (maximum). Registration advertises a
 range rather than a single value — `[versionMin, versionMax]` — and the hub picks the highest version
 common to its own supported range and the client's, so a newer client connecting to an older hub (or
 vice versa) negotiates down instead of being refused outright. Only the shared feature set of the
@@ -961,6 +961,7 @@ throws `NotSupportedException` rather than sending something the other end would
 | 9 | Client attributes and attribute queries |
 | 10 | Presence |
 | 11 | Compression capability negotiation |
+| 12 | Per-chunk compression of `SendLargeAsync` transfers; the capability response also reports the subject's protocol version |
 
 | Type | Byte | Direction | Payload after the type byte |
 |---|---|---|---|
@@ -1002,7 +1003,7 @@ throws `NotSupportedException` rather than sending something the other end would
 | `PresenceChanged` | `0x24` | hub → client | change type (1 byte: `0x01` joined, `0x02` left), client id (16 bytes), name length (2 bytes, big-endian), UTF-8 name |
 | `AdvertiseCompression` | `0x2C` | client → hub | algorithm list: count (1 byte), then that many `[id length (1 byte)][UTF-8 algorithm id]` entries, in preference order |
 | `CompressionCapabilityRequest` | `0x2D` | client → hub | correlation id (4 bytes, big-endian), subject client id (16 bytes) |
-| `CompressionCapabilityResponse` | `0x2E` | hub → client | correlation id (4 bytes, big-endian), found flag (1 byte), the subject's algorithm list |
+| `CompressionCapabilityResponse` | `0x2E` | hub → client | correlation id (4 bytes, big-endian), found flag (1 byte), the subject's negotiated protocol version (1 byte; from version 12 only), the subject's algorithm list |
 
 Opcodes `0x25`–`0x2B` belong to the separate hub-to-hub peer-link protocol, versioned independently of
 the client protocol (currently version 1) and never spoken by `MeshClient`:

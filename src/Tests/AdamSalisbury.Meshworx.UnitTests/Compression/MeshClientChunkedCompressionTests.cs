@@ -221,13 +221,14 @@ public sealed class MeshClientChunkedCompressionTests
                 Guid.NewGuid(),
                 CompressiblePayload(2 * ChunkBodySize),
                 null,
-                DeliveryOptions.Compressed(CompressionAlgorithms.Brotli)));
+                DeliveryOptions.Compressed(CompressionAlgorithms.Brotli),
+                TestContext.Current.CancellationToken));
 
         // The whole point of resolving the strategy once, up front: no chunk of a transfer that cannot
         // be completed reaches the wire.
         Assert.Empty(frames);
 
-        await fixture.Client.DisconnectAsync();
+        await fixture.Client.DisconnectAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -252,14 +253,14 @@ public sealed class MeshClientChunkedCompressionTests
             [.. frames.Select(f => ToDeliveryFrame(f, Guid.NewGuid()))]);
         receiver.Client.MessageReceived += (_, _) => Interlocked.Increment(ref raised);
 
-        await receiver.Client.ConnectAsync(receiver.Transport.Object, "Recipient");
+        await receiver.Client.ConnectAsync(receiver.Transport.Object, "Recipient", cancellationToken: TestContext.Current.CancellationToken);
 
         // Nothing is raised: the transfer is abandoned the moment it grows past the budget, exactly as an
         // uncompressed one of the same restored size would be.
-        await Task.Delay(200);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
         Assert.Equal(0, raised);
 
-        await receiver.Client.DisconnectAsync();
+        await receiver.Client.DisconnectAsync(TestContext.Current.CancellationToken);
     }
 
     /// <summary>
@@ -304,9 +305,9 @@ public sealed class MeshClientChunkedCompressionTests
             }
         };
 
-        await receiver.Client.ConnectAsync(receiver.Transport.Object, "Recipient");
-        await bothArrived.Task.WaitAsync(TimeSpan.FromSeconds(20));
-        await receiver.Client.DisconnectAsync();
+        await receiver.Client.ConnectAsync(receiver.Transport.Object, "Recipient", cancellationToken: TestContext.Current.CancellationToken);
+        await bothArrived.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        await receiver.Client.DisconnectAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(2, messages.Count);
         Assert.Contains(messages, m => first.AsSpan().SequenceEqual(m));
@@ -381,9 +382,9 @@ public sealed class MeshClientChunkedCompressionTests
             ToDeliveryFrame(truncated, senderId), ToDeliveryFrame(frames[1], senderId));
         receiver.Client.MessageReceived += (_, _) => Interlocked.Increment(ref raised);
 
-        await receiver.Client.ConnectAsync(receiver.Transport.Object, "Recipient");
-        await Task.Delay(200);
-        await receiver.Client.DisconnectAsync();
+        await receiver.Client.ConnectAsync(receiver.Transport.Object, "Recipient", cancellationToken: TestContext.Current.CancellationToken);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        await receiver.Client.DisconnectAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(0, raised);
     }
@@ -456,7 +457,7 @@ public sealed class MeshClientChunkedCompressionTests
             strategy?.AlgorithmId);
 
         await fixture.Client.SendLargeAsync(Guid.NewGuid(), payload, headers, options);
-        await fixture.Client.DisconnectAsync();
+        await fixture.Client.DisconnectAsync(TestContext.Current.CancellationToken);
 
         return frames;
     }
@@ -489,12 +490,12 @@ public sealed class MeshClientChunkedCompressionTests
             received.TrySetResult((e.Data.ToArray(), e.Headers));
         };
 
-        await receiver.Client.ConnectAsync(receiver.Transport.Object, "Recipient");
+        await receiver.Client.ConnectAsync(receiver.Transport.Object, "Recipient", cancellationToken: TestContext.Current.CancellationToken);
 
         (byte[] data, MessageHeaders headers) =
             await received.Task.WaitAsync(TimeSpan.FromSeconds(30));
 
-        await receiver.Client.DisconnectAsync();
+        await receiver.Client.DisconnectAsync(TestContext.Current.CancellationToken);
 
         return (data, headers, raisedCount);
     }
@@ -521,7 +522,7 @@ public sealed class MeshClientChunkedCompressionTests
         IReadOnlyList<string> advertised = [algorithmId ?? CompressionAlgorithms.Brotli];
 
         fixture.SetupSuccessfulRegistration();
-        await fixture.Client.ConnectAsync(fixture.Transport.Object, "Sender");
+        await fixture.Client.ConnectAsync(fixture.Transport.Object, "Sender", cancellationToken: TestContext.Current.CancellationToken);
 
         frames.Clear();
 

@@ -88,7 +88,7 @@ public sealed class MeshHubCompressionCapabilityTests
     public async Task CapabilityResponse_CarriesTheSubjectsNegotiatedVersion()
     {
         var fixture = new MeshHubFixture();
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         byte subjectVersion = (byte)(Protocol.ChunkedCompressionMinVersion - 1);
         MultiMessageRegisteredClient subject = await RegisterAsync(fixture, "Subject", subjectVersion);
@@ -98,7 +98,7 @@ public sealed class MeshHubCompressionCapabilityTests
 
         byte[] response = await frames
             .WaitForAsync(f => f.Length >= 8 && f[0] == (byte)MessageType.CompressionCapabilityResponse)
-            .WaitAsync(TestTimeouts.Wait);
+            .WaitAsync(TestTimeouts.Wait, TestContext.Current.CancellationToken);
 
         Assert.Equal(0x01, response[5]);
 
@@ -114,7 +114,7 @@ public sealed class MeshHubCompressionCapabilityTests
     public async Task CapabilityResponse_ForAnUnknownClient_ReportsNoVersion()
     {
         var fixture = new MeshHubFixture();
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         (MultiMessageRegisteredClient asker, FrameRecorder frames) = await RegisterWithRecorderAsync(fixture, "Asker");
 
@@ -122,7 +122,7 @@ public sealed class MeshHubCompressionCapabilityTests
 
         byte[] response = await frames
             .WaitForAsync(f => f.Length >= 8 && f[0] == (byte)MessageType.CompressionCapabilityResponse)
-            .WaitAsync(TestTimeouts.Wait);
+            .WaitAsync(TestTimeouts.Wait, TestContext.Current.CancellationToken);
 
         Assert.Equal(0x00, response[5]);
         Assert.Equal(0, response[6]);
@@ -138,7 +138,7 @@ public sealed class MeshHubCompressionCapabilityTests
     public async Task CapabilityResponse_ToAnAskerBelowTheMinVersion_KeepsTheOlderShape()
     {
         var fixture = new MeshHubFixture();
-        await fixture.Hub.StartAsync();
+        await fixture.Hub.StartAsync(TestContext.Current.CancellationToken);
 
         MultiMessageRegisteredClient subject = await RegisterAsync(fixture, "Subject");
         (MultiMessageRegisteredClient asker, FrameRecorder frames) = await RegisterWithRecorderAsync(
@@ -151,7 +151,7 @@ public sealed class MeshHubCompressionCapabilityTests
 
         byte[] response = await frames
             .WaitForAsync(f => f.Length >= 7 && f[0] == (byte)MessageType.CompressionCapabilityResponse)
-            .WaitAsync(TestTimeouts.Wait);
+            .WaitAsync(TestTimeouts.Wait, TestContext.Current.CancellationToken);
 
         Assert.Equal(0x01, response[5]);
         Assert.True(CompressionCapabilityEnvelope.TryRead(

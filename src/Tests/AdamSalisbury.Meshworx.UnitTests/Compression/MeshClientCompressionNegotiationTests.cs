@@ -326,7 +326,7 @@ public sealed class MeshClientCompressionNegotiationTests
         var sentFrames = new List<byte[]>();
 
         fixture.SetupSuccessfulRegistrationWithNegotiatedVersion(Protocol.CompressionNegotiationMinVersion);
-        await fixture.Client.ConnectAsync(fixture.Transport.Object, "Sender");
+        await fixture.Client.ConnectAsync(fixture.Transport.Object, "Sender", cancellationToken: TestContext.Current.CancellationToken);
 
         fixture.Transport
             .Setup(t => t.SendAsync(It.IsAny<ReadOnlyMemory<byte>>(), It.IsAny<CancellationToken>()))
@@ -352,10 +352,10 @@ public sealed class MeshClientCompressionNegotiationTests
             })
             .Returns(Task.CompletedTask);
 
-        await fixture.Client.SendAsync(Guid.NewGuid(), Payload(), DeliveryOptions.Compressed());
+        await fixture.Client.SendAsync(Guid.NewGuid(), Payload(), DeliveryOptions.Compressed(), TestContext.Current.CancellationToken);
 
         MessageHeaders headers = ReadHeaders(Assert.Single(sentFrames));
-        await fixture.Client.DisconnectAsync();
+        await fixture.Client.DisconnectAsync(TestContext.Current.CancellationToken);
 
         // Deflate rather than this client's first preference, which is only true if the advertised set
         // was read out of the older frame shape correctly.
@@ -415,7 +415,7 @@ public sealed class MeshClientCompressionNegotiationTests
         Action? onQuery = null)
     {
         fixture.SetupSuccessfulRegistration();
-        await fixture.Client.ConnectAsync(fixture.Transport.Object, "Sender");
+        await fixture.Client.ConnectAsync(fixture.Transport.Object, "Sender", cancellationToken: TestContext.Current.CancellationToken);
 
         sentFrames.Clear();
 
@@ -459,7 +459,7 @@ public sealed class MeshClientCompressionNegotiationTests
         await fixture.Client.SendAsync(Guid.NewGuid(), Payload(), options);
 
         byte[] frame = Assert.Single(sentFrames);
-        await fixture.Client.DisconnectAsync();
+        await fixture.Client.DisconnectAsync(TestContext.Current.CancellationToken);
 
         return frame;
     }
