@@ -7,18 +7,10 @@
   </PropertyGroup>
 
   <PropertyGroup Label="Package">
-    <Version>0.1.0</Version>
-    <Authors>Adam Salisbury</Authors>
-    <Company>Adam Salisbury</Company>
-    <Product>Meshworx</Product>
+    <IsPackable>true</IsPackable>
+    <PackageId>Meshworx.Contracts</PackageId>
     <Description>Strongly-typed client contracts for Meshworx: mark an interface [MeshContract] and get a source-generated proxy and dispatcher, with no runtime reflection.</Description>
-    <PackageTags>messaging;hub;mesh;networking;tcp;sourcegenerator;rpc</PackageTags>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageProjectUrl>https://github.com/adamsalisbury/Meshworx</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/adamsalisbury/Meshworx</RepositoryUrl>
-    <RepositoryType>git</RepositoryType>
-    <IncludeSymbols>true</IncludeSymbols>
-    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PackageTags>messaging;hub;mesh;networking;sourcegenerator;rpc;contracts</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
@@ -26,7 +18,17 @@
     <ProjectReference Include="..\AdamSalisbury.Meshworx.Serialization\AdamSalisbury.Meshworx.Serialization.csproj" />
     <ProjectReference Include="..\AdamSalisbury.Meshworx.Contracts.Generator\AdamSalisbury.Meshworx.Contracts.Generator.csproj"
                       OutputItemType="Analyzer"
-                      ReferenceOutputAssembly="false" />
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- The generator travels inside this package, so installing Meshworx.Contracts is all a consumer does to
+       get [MeshContract] code generation. -->
+  <ItemGroup>
+    <None Include="..\AdamSalisbury.Meshworx.Contracts.Generator\bin\$(Configuration)\netstandard2.0\AdamSalisbury.Meshworx.Contracts.Generator.dll"
+          Pack="true"
+          PackagePath="analyzers/dotnet/cs"
+          Visible="false" />
   </ItemGroup>
 
 </Project>

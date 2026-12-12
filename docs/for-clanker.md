@@ -1117,8 +1117,8 @@ rather than read directly, it says so.
 
 ## 1. What Meshworx is
 
-Meshworx is a **.NET class library** (`AdamSalisbury.Meshworx`, target `net10.0`, package version
-`0.1.0`) that provides **named message routing through a central hub**. It is not an application or a
+Meshworx is a **.NET class library** (`AdamSalisbury.Meshworx`, target `net10.0`, published to
+nuget.org as `Meshworx` 1.0.0) that provides **named message routing through a central hub**. It is not an application or a
 service — it is a library you embed. Two test/console apps ship alongside it purely to exercise it.
 
 A second, optional library — `AdamSalisbury.Meshworx.Extensions.DependencyInjection` (PR #70) — wraps the
@@ -1757,8 +1757,17 @@ dotnet run --project src/AdamSalisbury.Meshworx.TestApps/ClientApp
 > this is what CI uses) and `src/Meshworx.slnx`. Use the **root** one. The README's per-project
 > `dotnet build/test` commands also work but only cover one project each.
 
-Package metadata (NuGet) is configured in the library `.csproj` (`Version 0.1.0`, MIT, symbols on) but
-there is no publish step in CI — CI only builds and tests.
+Shared NuGet metadata (one `Version` for every package, MIT, icon, README, symbols, SourceLink) lives in
+`src/Directory.Build.props`; each library `.csproj` sets only `IsPackable`, `PackageId`, `Description` and
+`PackageTags`. Everything else defaults to `IsPackable=false`. Six packages ship: `Meshworx`,
+`Meshworx.Extensions.DependencyInjection`, `Meshworx.Serialization`, `Meshworx.Contracts` (which carries the
+source generator under `analyzers/dotnet/cs` — the generator project is not packed on its own),
+`Meshworx.Backplane.Redis` and `Meshworx.Admin`. CI runs `dotnet pack` on every build to catch packaging
+breaks, but does not publish; releases are uploaded to nuget.org by hand.
+
+`Microsoft.CodeAnalysis.CSharp` is pinned deliberately low in `Directory.Packages.props`: a source generator
+only loads into a compiler at least as new as the Roslyn it references, so bumping it silently disables
+`[MeshContract]` generation for consumers on older .NET 10 SDKs.
 
 ---
 

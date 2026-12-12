@@ -5,5 +5,37 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CA1873;CS1591</NoWarn>
+
+    <!-- Nothing packs unless it opts in, so test and sample projects never end up on nuget.org. -->
+    <IsPackable>false</IsPackable>
+
+    <!-- Normalises paths in the PDBs so release builds are reproducible. -->
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
   </PropertyGroup>
+
+  <!-- Shared package metadata; only projects that set IsPackable use it. Every package ships at the
+       same version, so the set can always be installed together. -->
+  <PropertyGroup Label="Package">
+    <Version>1.0.0</Version>
+    <Authors>Adam Salisbury</Authors>
+    <Company>Adam Salisbury</Company>
+    <Product>Meshworx</Product>
+    <Copyright>Copyright (c) 2026 Adam Salisbury</Copyright>
+    <NeutralLanguage>en-GB</NeutralLanguage>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageProjectUrl>https://github.com/adamsalisbury/Meshworx</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/adamsalisbury/Meshworx</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsPackable)' == 'true'">
+    <None Include="$(MSBuildThisFileDirectory)..\README.md" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)..\assets\icon.png" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
 </Project>

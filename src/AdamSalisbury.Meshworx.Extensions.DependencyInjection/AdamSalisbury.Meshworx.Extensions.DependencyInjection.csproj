@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -7,18 +7,10 @@
   </PropertyGroup>
 
   <PropertyGroup Label="Package">
-    <Version>0.1.0</Version>
-    <Authors>Adam Salisbury</Authors>
-    <Company>Adam Salisbury</Company>
-    <Product>Meshworx</Product>
+    <IsPackable>true</IsPackable>
+    <PackageId>Meshworx.Extensions.DependencyInjection</PackageId>
     <Description>Dependency-injection and generic-host integration for Meshworx: AddMeshHub and AddMeshClient extension methods.</Description>
     <PackageTags>messaging;hub;mesh;networking;tcp;dependencyinjection;hosting</PackageTags>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageProjectUrl>https://github.com/adamsalisbury/Meshworx</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/adamsalisbury/Meshworx</RepositoryUrl>
-    <RepositoryType>git</RepositoryType>
-    <IncludeSymbols>true</IncludeSymbols>
-    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
 
   <ItemGroup>
