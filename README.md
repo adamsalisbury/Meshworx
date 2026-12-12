@@ -943,7 +943,7 @@ exactly as TCP does (QUIC's single bidirectional stream included), so all four s
 times. The WebSocket transport is the exception: one WebSocket binary message already delimits one
 Meshworx frame, so it needs no length prefix of its own.
 
-Protocol version: negotiated between **4** (minimum) and **11** (maximum). Registration advertises a
+Protocol version: negotiated between **4** (minimum) and **12** (maximum). Registration advertises a
 range rather than a single value — `[versionMin, versionMax]` — and the hub picks the highest version
 common to its own supported range and the client's, so a newer client connecting to an older hub (or
 vice versa) negotiates down instead of being refused outright. Only the shared feature set of the
@@ -961,6 +961,7 @@ throws `NotSupportedException` rather than sending something the other end would
 | 9 | Client attributes and attribute queries |
 | 10 | Presence |
 | 11 | Compression capability negotiation |
+| 12 | Per-chunk compression of `SendLargeAsync` transfers; the capability response also reports the subject's protocol version |
 
 | Type | Byte | Direction | Payload after the type byte |
 |---|---|---|---|
@@ -1002,7 +1003,7 @@ throws `NotSupportedException` rather than sending something the other end would
 | `PresenceChanged` | `0x24` | hub → client | change type (1 byte: `0x01` joined, `0x02` left), client id (16 bytes), name length (2 bytes, big-endian), UTF-8 name |
 | `AdvertiseCompression` | `0x2C` | client → hub | algorithm list: count (1 byte), then that many `[id length (1 byte)][UTF-8 algorithm id]` entries, in preference order |
 | `CompressionCapabilityRequest` | `0x2D` | client → hub | correlation id (4 bytes, big-endian), subject client id (16 bytes) |
-| `CompressionCapabilityResponse` | `0x2E` | hub → client | correlation id (4 bytes, big-endian), found flag (1 byte), the subject's algorithm list |
+| `CompressionCapabilityResponse` | `0x2E` | hub → client | correlation id (4 bytes, big-endian), found flag (1 byte), the subject's negotiated protocol version (1 byte; from version 12 only), the subject's algorithm list |
 
 Opcodes `0x25`–`0x2B` belong to the separate hub-to-hub peer-link protocol, versioned independently of
 the client protocol (currently version 1) and never spoken by `MeshClient`:
@@ -1428,6 +1429,9 @@ below protocol version 5 cannot send one. That throws rather than degrading quie
 context, which is an optional extra; here the caller has explicitly asked to send something that cannot
 go any other way.
 
+A chunked transfer can be compressed, through the `SendLargeAsync` overload that takes
+`DeliveryOptions` — see [Compression](#compression) below.
+
 ## Compression
 
 Compression is an agreement between two **endpoints**. The hub routes a compressed body exactly as it
@@ -1547,8 +1551,27 @@ decompression at exactly that length, refuses a declared length past `maxDecompr
 default) before decompressing anything, and drops a body that restores to a different length than was
 declared — which is what makes a truncated body an error rather than a silently short message.
 
-Compression applies to the direct `SendAsync` overload that takes `DeliveryOptions`. Group, topic and
-broadcast sends, and `SendLargeAsync`'s chunked transfers, are not compressed.
+### Compressing a large transfer
+
+`SendLargeAsync` has an overload taking `DeliveryOptions`, so a chunked transfer can be compressed too:
+
+```csharp
+await client.SendLargeAsync(recipientId, fortyMegabytes, headers: null, DeliveryOptions.Compressed());
+```
+
+Each chunk is compressed **on its own**: a chunk carries a compressed slice of the message, not a slice
+of the compressed message. Neither endpoint ever compresses or decompresses more than one chunk at a time,
+however large the transfer is, and the receiving client decompresses each chunk before reassembling it —
+so `maxReassemblyBytes` bounds what is actually held rather than its compressed form. The recipient still
+raises `MessageReceived` exactly once, with the whole message restored and none of the machinery visible
+on it.
+
+Compressing is decided per chunk, so an incompressible chunk is sent as it was even when the chunks around
+it compressed well. A recipient that cannot be established to support chunked compression — one below
+protocol version 12, or one whose version the hub does not report — is sent the transfer uncompressed;
+naming an algorithm explicitly throws instead, as it does on any other send.
+
+Group, topic and broadcast sends are not compressed.
 
 ## Typed messages
 

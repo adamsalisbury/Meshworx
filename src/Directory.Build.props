@@ -16,7 +16,7 @@
   <!-- Shared package metadata; only projects that set IsPackable use it. Every package ships at the
        same version, so the set can always be installed together. -->
   <PropertyGroup Label="Package">
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Authors>Adam Salisbury</Authors>
     <Company>Adam Salisbury</Company>
     <Product>Meshworx</Product>
